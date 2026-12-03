@@ -1,7 +1,8 @@
 # Holdings Atlas
 
 What the world's top hedge funds and investors own, what they bought and sold each quarter, and where many of them agree.
-Every figure comes from SEC Form 13F filings on EDGAR. Tickers come from OpenFIGI, sectors from SEC SIC codes, and prices from Yahoo Finance.
+Every figure comes from SEC Form 13F filings on EDGAR. Tickers come from OpenFIGI (with SEC's own ticker list as a fallback),
+sectors from SEC SIC codes, and prices from Yahoo Finance.
 
 ```
 funds.yaml            the curated fund list (name, CIK, manager, style, description)
@@ -28,6 +29,9 @@ CUSIP mapping. To make the mapping about 100× faster, set a free OpenFIGI key: 
 (get one at openfigi.com/api).
 
 Individual steps: `make ingest map sectors prices build score export`. Tests: `make test`.
+Environment variables: `SEC_USER_AGENT` (required), `OPENFIGI_API_KEY` (optional), `ATLAS_PRICE_SOURCE` (default `yahoo`;
+add another source class in `pipeline/atlas/prices.py` to swap it), `ATLAS_DB` and `ATLAS_WEB_DATA` (to build into another
+database or output folder).
 Sample output (a fund's top 10 and biggest moves): `make sample` or `cd pipeline && python -m atlas.sample pershing-square`.
 
 The site is a static export (`web/out/`). Deploy it to Vercel with root directory `web` and the default Next.js settings.
@@ -61,8 +65,21 @@ The site is a static export (`web/out/`). Deploy it to Vercel with root director
 - **Options**: put and call rows are kept separate, labelled, and never counted in stock weights.
 - **Splits**: share counts are split-adjusted between quarters, using price-feed split events or, for securities without a feed,
   a split detected from the filings themselves. A split never shows up as a big ADD.
+- **Tickers**: each CUSIP is mapped with OpenFIGI, and only a US listing is accepted as its ticker. Companies OpenFIGI has
+  no US listing for (many non-US-domiciled firms, and delisted ones) fall back to an exact, unambiguous name match against
+  SEC's ticker list, then to the US ticker carried by OpenFIGI's composite or Mexican listings. Bonds, warrants and
+  preferreds never borrow a common stock's ticker. Unmapped securities show the issuer name.
+- **Prices**: adjusted closes for SPY and every ticker that is in a fund's top 25 or held by 3+ funds in a quarter. A ticker's
+  prices are dropped when they disagree with the prices implied by the filings (catches tickers reused by another company).
+- **Multiple filing entities**: when two CIKs of one manager both file holdings for a quarter, their books are merged unless
+  one duplicates the other or is a placeholder.
+- **Stock pages**: one per stock that is at least 0.1% of 3+ funds' portfolios in the last two years, or in any fund's top 10.
 - **Copycat Scorecard**: buys a fund's top 10 stocks at the close of the first trading day after each original 13F filing date,
-  rebalances at every new filing, and compares the result with SPY (adjusted close). It is hypothetical and historical,
-  ignores costs and taxes, and is not investment advice.
+  rebalances at every new filing, and compares the result with SPY (adjusted close). If less than 80% of a filing's top-10
+  value has a price on the copy date (often because a company has since been delisted), the copy holds cash until the next
+  filing and that period is left out of the hit rate. Funds with fewer than 60% copyable filings are listed as not scored.
+  It is hypothetical and historical, ignores costs and taxes, and is not investment advice.
+- **Sectors** come from SEC SIC codes mapped to GICS-like groups, so they are close to, but not the same as, official GICS sectors.
+  The S&P 500 comparison uses SPY's latest N-PORT filing.
 
 See the site's "About the data" page for the plain-English version.

@@ -382,10 +382,13 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
                             "text": describe(fund_names[c["fund_slug"]], c, t or name)})
             return out
         filed = [s for s in fq if q in fq[s]]
+        board = consensus_board(consensus)
+        # The full board (~2 MB raw) lives in its own file so pages that only need headlines stay light.
+        w.write(f"consensus/{q}.json", board)
         w.write(f"quarter/{q}.json", {
             "q": q, "periodEnd": quarter_end(q), "deadline": filing_deadline(q).isoformat(),
             "filed": len(filed), "totalValue": r0(sum(fq[s][q]["total_value"] for s in filed)),
-            "consensus": consensus_board(consensus),
+            "consensusTop": [c for c in board if not c["etf"]][:12],
             "mostBought": net[0] if net else None,
             "mostSold": net[-1] if net else None,
             "moves": {"new": move_list(("NEW",), False), "exits": move_list(("EXIT",), True),
