@@ -27,7 +27,8 @@ SIC_SECTORS: list[tuple[int, int, str]] = [
     (6000, 6799, "Financials"),
     (4950, 4959, "Industrials"), (4900, 4999, "Utilities"),
     (4800, 4899, "Communication Services"), (2710, 2799, "Communication Services"),
-    (7810, 7841, "Communication Services"),
+    (7810, 7841, "Communication Services"), (7370, 7370, "Communication Services"),  # GOOGL, META
+    (7320, 7320, "Financials"),  # credit bureaus / ratings
     (3570, 3579, "Technology"), (3660, 3679, "Technology"), (3820, 3829, "Technology"),
     (7370, 7379, "Technology"),
     (1300, 1399, "Energy"), (2900, 2999, "Energy"), (1200, 1299, "Energy"), (4610, 4619, "Energy"),

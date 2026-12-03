@@ -116,3 +116,47 @@ def load_prices(con: sqlite3.Connection, tickers: list[str] | None = None) -> No
             con.executemany("INSERT OR REPLACE INTO splits VALUES (?,?,?)", [(t, d, r) for d, r in h.splits])
     con.commit()
     log.info("prices loaded for %d/%d tickers", ok, len(tickers))
+    validate_prices(con)
+
+
+def validate_prices(con: sqlite3.Connection) -> list[str]:
+    """Drop a ticker's prices when they disagree with what the filings imply (value / shares at quarter end).
+
+    Catches recycled tickers (a delisted company's symbol reused by another firm) and wrong mappings.
+    The feed's close is split-adjusted, so later splits are undone before comparing.
+    """
+    from bisect import bisect_right
+    from .edgar import quarter_end
+    implied: dict[str, dict[str, float]] = {}
+    for t, q, px in con.execute("""
+        SELECT s.ticker, f.quarter, SUM(h.value_usd) / SUM(h.shares)
+        FROM holdings h JOIN filings f USING (accession_no) JOIN securities s USING (cusip)
+        WHERE s.ticker IS NOT NULL AND h.put_call IS NULL AND h.share_type = 'SH' AND h.shares > 0
+        GROUP BY 1, 2"""):
+        implied.setdefault(t, {})[q] = px
+    bad = []
+    for (t,) in con.execute("SELECT DISTINCT ticker FROM prices").fetchall():
+        rows = con.execute("SELECT date, close FROM prices WHERE ticker=? ORDER BY date", (t,)).fetchall()
+        splits = con.execute("SELECT date, ratio FROM splits WHERE ticker=?", (t,)).fetchall()
+        days = [r[0] for r in rows]
+        checks = []
+        for q, px in implied.get(t, {}).items():
+            d = quarter_end(q)
+            i = bisect_right(days, d) - 1
+            if i < 0 or days[i] < d[:8] + "01" or not px:
+                continue  # no price within the quarter's last month
+            raw = rows[i][1]
+            for sd, r in splits:
+                if sd > days[i]:
+                    raw *= r
+            checks.append(0.75 < raw / px < 1.33)
+        if len(checks) >= 2 and sum(checks) < len(checks) / 2:
+            bad.append(t)
+    for t in bad:
+        if t == BENCHMARK:
+            continue
+        con.execute("DELETE FROM prices WHERE ticker=?", (t,))
+        con.execute("DELETE FROM splits WHERE ticker=?", (t,))
+    con.commit()
+    log.info("price check: dropped %d tickers whose prices disagree with the filings: %s", len(bad), ", ".join(bad[:30]))
+    return bad

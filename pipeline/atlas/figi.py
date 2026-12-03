@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import os
 import sqlite3
 import time
@@ -31,14 +32,38 @@ def _save_cache(c: dict) -> None:
     tmp.replace(CACHE)
 
 
+US_EXCH = {"US", "UN", "UW", "UQ", "UR", "UA", "UP", "UF", "UV", "PQ", "UD", "UT", "UB", "UM", "UC"}
+
+
+def is_us(entry: dict | None) -> bool:
+    return bool(entry and entry.get("ticker") and entry.get("exchCode") in US_EXCH)
+
+
 def pick(data: list[dict]) -> dict | None:
-    """Prefer the US composite listing of an equity; fall back to any listing with a ticker."""
+    """Prefer the US composite listing of an equity, then any US exchange, then anything with a ticker
+    (non-US picks are kept in the cache but not used as tickers; see _write_securities)."""
     if not data:
         return None
-    ranked = sorted(data, key=lambda d: (d.get("exchCode") != "US", d.get("marketSector") != "Equity",
-                                         not d.get("ticker")))
+    ranked = sorted(data, key=lambda d: (d.get("exchCode") != "US", d.get("exchCode") not in US_EXCH,
+                                         d.get("marketSector") != "Equity", not d.get("ticker")))
     best = ranked[0]
     return best if best.get("ticker") else None
+
+
+_SUFFIX = re.compile(r"\b(INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|PLC|NV|N V|SA|S A|AG|SE|LP|L P|LLC|"
+                     r"HLDGS?|HOLDINGS?|GROUP|THE|CL A|CL B|CLASS A|CLASS B|COM|NEW|DEL|ORD|SHS|ADR|SPONSORED|SPON)\b")
+
+
+_ABBR = {"INDS": "INDUSTRIES", "INTL": "INTERNATIONAL", "TECHNOLOGIES": "TECHNOLOGY", "TECH": "TECHNOLOGY",
+         "SVCS": "SERVICES", "PHARMACEUTICALS": "PHARMACEUTICAL", "MFG": "MANUFACTURING", "FINL": "FINANCIAL",
+         "COMMUNICATIONS": "COMMUNICATION", "ENTMT": "ENTERTAINMENT", "SYS": "SYSTEMS", "BANCORPORATION": "BANCORP"}
+
+
+def norm_name(n: str) -> str:
+    n = re.sub(r"/[A-Z]{2,4}/?", " ", (n or "").upper())  # SEC state suffixes like /DE/ or /ON/
+    n = re.sub(r"[^A-Z0-9 ]", " ", n)
+    n = " ".join(_ABBR.get(w, w) for w in n.split())
+    return " ".join(_SUFFIX.sub(" ", n).split())
 
 
 def display_ticker(t: str) -> str:
@@ -93,14 +118,44 @@ def map_cusips(con: sqlite3.Connection) -> None:
     _write_securities(con, lookup(relevant_cusips(con)))
 
 
+_NOT_STOCK = re.compile(r"NOTE|BOND|DEB|CONV|WARR|\bWTS?\b|\*W|RIGHT|\bRTS?\b|PFD|PREF|\bUNITS?\b")
+_COMPOSITE = {"XS", "X9", "X2", "EO", "ER", "EU", "B1"}
+
+
+def composite_ticker(m: dict | None) -> str | None:
+    """Bloomberg multi-currency composites (e.g. TWTRUSD on XS) carry the delisted US ticker plus a currency."""
+    if not m or m.get("exchCode") not in _COMPOSITE:
+        return None
+    t = re.fullmatch(r"([A-Z]{1,5})(USD|EUR|GBP|CHF)", m.get("ticker") or "")
+    return t and t.group(1)
+
+
+def _name_index() -> dict[str, str]:
+    """Normalised SEC company title -> ticker, only where the name is unambiguous."""
+    from .sectors import ticker_index
+    by: dict[str, set[str]] = {}
+    for t, (_, title) in ticker_index().items():
+        by.setdefault(norm_name(title), set()).add(t)
+    return {n: next(iter(ts)) for n, ts in by.items() if len(ts) == 1 and n}
+
+
 def _write_securities(con: sqlite3.Connection, cache: dict) -> None:
-    issuers = {r[0]: r[1] for r in con.execute(
-        "SELECT cusip, issuer FROM holdings GROUP BY cusip")}
+    issuers = {r[0]: (r[1], r[2] or "") for r in con.execute(
+        "SELECT cusip, issuer, MAX(UPPER(class)) FROM holdings GROUP BY cusip")}
     existing = {r["cusip"]: dict(r) for r in con.execute("SELECT * FROM securities")}
+    names = _name_index()
     rows = []
-    for cusip, issuer in issuers.items():
+    by_name = 0
+    for cusip, (issuer, cls) in issuers.items():
         m = cache.get(cusip)
         old = existing.get(cusip, {})
+        if not is_us(m) and (_NOT_STOCK.search(cls) or (m or {}).get("marketSector") not in (None, "Equity")):
+            m = None  # a bond, warrant, right or preferred: never borrow the common stock's ticker
+        elif not is_us(m):
+            # No US listing on OpenFIGI: fall back to an exact, unambiguous match with SEC's ticker list.
+            t = (names.get(norm_name(issuer)) or composite_ticker(m)) if cusip in cache else None
+            m = {"ticker": t, "name": issuer, "figi": (m or {}).get("figi"), "securityType": (m or {}).get("securityType")} if t else None
+            by_name += bool(t)
         rows.append((cusip, display_ticker(m["ticker"]) if m else None, (m or {}).get("name") or issuer,
                      old.get("sector"), old.get("industry"), (m or {}).get("figi"), (m or {}).get("securityType"),
                      old.get("sic"), old.get("issuer_cik")))
@@ -108,4 +163,4 @@ def _write_securities(con: sqlite3.Connection, cache: dict) -> None:
     con.executemany("INSERT INTO securities VALUES (?,?,?,?,?,?,?,?,?)", rows)
     con.execute("UPDATE holdings SET ticker = (SELECT ticker FROM securities s WHERE s.cusip = holdings.cusip)")
     mapped = sum(1 for r in rows if r[1])
-    log.info("securities: %d total, %d with ticker", len(rows), mapped)
+    log.info("securities: %d total, %d with ticker (%d without a US OpenFIGI listing)", len(rows), mapped, by_name)

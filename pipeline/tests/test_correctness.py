@@ -146,3 +146,16 @@ def test_one_row_per_security_per_filing(con):
     dup = con.execute("""SELECT COUNT(*) FROM (SELECT accession_no, cusip, put_call, share_type, COUNT(*) c FROM holdings
                          GROUP BY 1,2,3,4 HAVING c > 1)""").fetchone()[0]
     assert dup == 0
+
+
+def test_ticker_mapping_rules():
+    from atlas.figi import composite_ticker, is_us, norm_name, pick
+    listings = [{"ticker": "K7X", "exchCode": "GR", "marketSector": "Equity"},
+                {"ticker": "BN", "exchCode": "UN", "marketSector": "Equity"}]
+    assert pick(listings)["ticker"] == "BN"
+    assert not is_us(pick(listings[:1]))  # a foreign-only listing is never used as the ticker
+    assert composite_ticker({"ticker": "TWTRUSD", "exchCode": "XS"}) == "TWTR"
+    assert composite_ticker({"ticker": "ZEN1EUR", "exchCode": "XS"}) is None
+    assert composite_ticker({"ticker": "K7X", "exchCode": "GR"}) is None
+    assert norm_name("BROOKFIELD Corp /ON/") == norm_name("BROOKFIELD CORP") == "BROOKFIELD"
+    assert norm_name("TEVA PHARMACEUTICAL INDS LTD") == norm_name("TEVA PHARMACEUTICAL INDUSTRIES LTD")
