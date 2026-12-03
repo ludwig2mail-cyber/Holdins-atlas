@@ -67,7 +67,7 @@ export default function NetworkGraph({ rows, funds }: { rows: Derived[]; funds: 
               return tipTitle(escapeHtml(n.row.t ? `${n.row.t} · ${n.row.n}` : n.row.n)) +
                 tipRow(c.accent, "Funds buying", String(n.row.buyers), true) + tipRow(null, "$ added", money(n.row.added));
             }
-            return tipTitle(escapeHtml(n.name)) + tipRow(c.muted, "Stocks bought here", String(n.degree));
+            return tipTitle(escapeHtml(n.name)) + tipRow(c.muted, "Of these stocks, bought", String(n.degree));
           },
         },
         series: [

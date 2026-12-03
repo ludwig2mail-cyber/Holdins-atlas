@@ -4,7 +4,7 @@ import Link from "next/link";
 import { quarterLabel } from "@/lib/format";
 import type { QuarterMove } from "@/lib/types";
 import { ChangeChip, FundAvatar, cx } from "../ui";
-import { cusipOf, figure, weightLine } from "./kinds";
+import { cusipOf, figure, moveText, weightLine } from "./kinds";
 
 export interface FundLite {
   name: string;
@@ -48,13 +48,13 @@ export function MoveCard({ m, fund, quarter, busy, onShare, enter }: {
       </div>
 
       <div className="mt-6 min-w-0">
-        <div className="flex h-8 min-w-0 items-center gap-2">
+        <div className="flex min-h-8 min-w-0 items-center gap-2">
           {m.s ? (
-            <Link href={`/stock/${m.s}/`} className={cx("min-w-0 truncate rounded hover:underline hover:decoration-border-strong hover:underline-offset-4", titleCls(!!m.t))}>
+            <Link href={`/stock/${m.s}/`} title={title} className={cx("min-w-0 rounded hover:underline hover:decoration-border-strong hover:underline-offset-4", titleCls(!!m.t))}>
               {title}
             </Link>
           ) : (
-            <span className={cx("min-w-0 truncate", titleCls(!!m.t))}>{title}</span>
+            <span title={title} className={cx("min-w-0", titleCls(!!m.t))}>{title}</span>
           )}
           {m.etf && <EtfTag />}
         </div>
@@ -68,17 +68,18 @@ export function MoveCard({ m, fund, quarter, busy, onShare, enter }: {
         <span className="num text-[12px] text-muted">{fig.label}</span>
       </div>
 
-      <p className="mt-4 text-[13px] leading-relaxed text-muted">{m.text}</p>
+      <p className="mt-4 mb-5 text-[13px] leading-relaxed text-muted">{moveText(m)}</p>
 
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-4">
-        <span className="num min-w-0 truncate text-[12px] text-muted">
-          {quarterLabel(quarter)} · {weightLine(m)}
+        {/* wraps rather than truncates at 375px: the weight is the point of this line */}
+        <span className="min-w-0 text-[12px] leading-snug text-muted">
+          <span className="num">{quarterLabel(quarter)}</span> · <span className="num">{weightLine(m)}</span>
         </span>
         <button
           type="button"
           disabled={busy}
           onClick={() => onShare(m)}
-          aria-label={`Download a share image of this move: ${m.text}`}
+          aria-label={`Share image: ${moveText(m)}`}
           className="press -my-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border px-3 text-[12px] font-medium text-muted hover:border-border-strong hover:text-text disabled:opacity-60"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -93,8 +94,8 @@ export function MoveCard({ m, fund, quarter, busy, onShare, enter }: {
 
 function titleCls(ticker: boolean) {
   return ticker
-    ? "num text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-text"
-    : "text-[20px] font-semibold leading-[1.4] tracking-[-0.015em] text-text";
+    ? "num truncate text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-text"
+    : "line-clamp-2 text-[20px] font-semibold leading-[1.3] tracking-[-0.015em] text-text";
 }
 
 export function MoveCardSkeleton() {

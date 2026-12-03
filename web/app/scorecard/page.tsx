@@ -16,7 +16,7 @@ const STEPS: { title: string; body: React.ReactNode }[] = [
   { title: "Wait for the filing", body: "Each copy starts on the day the 13F became public, not the quarter end it describes." },
   { title: "Buy the next day", body: "Shares are bought at the close of the next trading day after the filing date." },
   { title: "Top 10 stocks only", body: "Only the ten largest common-stock positions. Options and other securities are left out." },
-  { title: "Rebalance on every filing", body: "Equal-weighted gives each stock 10%. Value-weighted mirrors the fund's own sizing." },
+  { title: "Rebalance on every filing", body: "Each new filing rebuilds the copy. Equal-weighted gives each stock 10%; value-weighted mirrors the fund's own sizing." },
 ];
 
 export default function ScorecardPage() {

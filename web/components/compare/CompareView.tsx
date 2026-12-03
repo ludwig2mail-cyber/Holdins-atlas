@@ -1,0 +1,306 @@
+"use client";
+// Compare 2–3 funds for the global quarter. Picks live in the URL (?f=a,b,c) so a comparison can be shared.
+// While a new fund or quarter loads, the previous comparison stays on screen (dimmed) instead of blanking.
+import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useData } from "@/lib/data";
+import { count, date, pct, quarterLabel } from "@/lib/format";
+import { useQuarter } from "@/lib/state";
+import type { Fund, FundQuarterDetail } from "@/lib/types";
+import { DataNote, EmptyState, SectionHeading, Skeleton, Term, cx } from "../ui";
+import { FundPicker } from "./FundPicker";
+import { OverlapSummary, type Side } from "./OverlapSummary";
+import { SeriesStyle, Swatch } from "./palette";
+import { SharedHoldings } from "./SharedHoldings";
+import { type Comparison, type PickerFund, MAX_FUNDS, biggestGap, compare, parsePick, resolveQuarter, sectorOrder } from "./compute";
+
+const SectorBars = dynamic(() => import("./SectorBars"), { ssr: false, loading: () => <Skeleton className="h-[380px]" /> });
+
+const SLOTS = [0, 1, 2] as const;
+
+export default function CompareView({ funds }: { funds: PickerFund[] }) {
+  const { quarter, meta } = useQuarter();
+  const params = useSearchParams();
+  const known = useMemo(() => new Set(funds.map((f) => f.slug)), [funds]);
+  const bySlug = useMemo(() => new Map(funds.map((f) => [f.slug, f])), [funds]);
+
+  // URL -> picks (re-parsed only when the query itself changes, e.g. back/forward or a shared link)
+  const raw = params.get("f");
+  const [pick, setPickState] = useState(() => parsePick(raw, known));
+  const [seen, setSeen] = useState(raw);
+  if (raw !== seen) {
+    setSeen(raw);
+    const next = parsePick(raw, known);
+    if (next.join() !== pick.join()) setPickState(next);
+  }
+  function setPick(next: string[]) {
+    setPickState(next);
+    const q = next.join(",");
+    setSeen(q);
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}?f=${q}`);
+  }
+
+  const slugs = SLOTS.map((i) => pick[i] ?? null);
+  const res = slugs.map((s) => (s ? resolveQuarter(bySlug.get(s)!.filed, quarter, bySlug.get(s)!.name) : null));
+  const d0 = useData<FundQuarterDetail>(slugs[0] && res[0] ? `fund/${slugs[0]}/${res[0].q}.json` : null);
+  const d1 = useData<FundQuarterDetail>(slugs[1] && res[1] ? `fund/${slugs[1]}/${res[1].q}.json` : null);
+  const d2 = useData<FundQuarterDetail>(slugs[2] && res[2] ? `fund/${slugs[2]}/${res[2].q}.json` : null);
+  const f0 = useData<Fund>(slugs[0] ? `fund/${slugs[0]}.json` : null);
+  const f1 = useData<Fund>(slugs[1] ? `fund/${slugs[1]}.json` : null);
+  const f2 = useData<Fund>(slugs[2] ? `fund/${slugs[2]}.json` : null);
+  const details = [d0, d1, d2];
+  const fundFiles = [f0, f1, f2];
+  const n = pick.length;
+
+  // ---- core comparison (holdings) ----
+  // useData keeps the previous file on a failed load, so an error must never count as ready
+  const coreError = SLOTS.slice(0, n).some((i) => details[i].error && !details[i].loading);
+  const coreReady = !coreError && SLOTS.slice(0, n).every((i) => !details[i].loading && details[i].data);
+  const coreKey = coreReady ? pick.map((s, i) => `${s}@${res[i]!.q}`).join("|") : null;
+  const core = useMemo(() => {
+    if (!coreKey) return null;
+    const ds = SLOTS.slice(0, n).map((i) => details[i].data!);
+    const sides: Side[] = pick.map((s, i) => {
+      const f = bySlug.get(s)!;
+      return { slug: s, name: f.name, initials: f.initials, n: ds[i].holdingsTotal, listed: ds[i].holdings.length };
+    });
+    const cmp: Comparison = compare(ds.map((d) => d.holdings));
+    const listedWeight = ds.map((d) => d.holdings.reduce((t, h) => t + h.w, 0));
+    const options = ds.map((d) => d.optionsTotal);
+    return { key: coreKey, sides, cmp, listedWeight, options, qs: pick.map((_, i) => res[i]!.q) };
+    // details' data objects are stable per path; coreKey captures picks + quarters
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coreKey, d0.data, d1.data, d2.data]);
+  const [lastCore, setLastCore] = useState(core);
+  if (core && core !== lastCore) setLastCore(core);
+  const view = core ?? lastCore;
+  const pending = !core;
+
+  // ---- sectors + filing dates (full fund files; verified by slug so stale files never mix in) ----
+  const sectorError = SLOTS.slice(0, n).some((i) => fundFiles[i].error && !fundFiles[i].loading);
+  const fundsReady = !sectorError && SLOTS.slice(0, n).every((i) => !fundFiles[i].loading && fundFiles[i].data?.slug === pick[i]);
+  const sectorKey = fundsReady ? pick.map((s, i) => `${s}@${res[i]!.q}`).join("|") : null;
+  const sectorView = useMemo(() => {
+    if (!sectorKey) return null;
+    const maps = pick.map((_, i) => fundFiles[i].data!.sectors[res[i]!.q] ?? {});
+    const filed = pick.map((_, i) => fundFiles[i].data!.quarters.find((x) => x.q === res[i]!.q)?.filedAt ?? null);
+    return { key: sectorKey, maps, filed, labels: pick.map((s) => bySlug.get(s)!.name) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectorKey, f0.data, f1.data, f2.data]);
+  const [lastSectors, setLastSectors] = useState(sectorView);
+  if (sectorView && sectorView !== lastSectors) setLastSectors(sectorView);
+  const sectors = sectorView ?? lastSectors;
+
+  const notes = res.filter((r) => r && r.note).map((r) => r!.note!);
+  const spx = meta.sp500Sectors;
+
+  return (
+    <div>
+      <SeriesStyle />
+
+      {/* pickers */}
+      <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center">
+        {SLOTS.map((i) => {
+          if (i >= n && i !== n) return null;
+          if (i === n && n >= MAX_FUNDS) return null;
+          const value = pick[i] ?? null;
+          return (
+            <div key={i} className="contents">
+              {i > 0 && i < n && <span aria-hidden className="hidden shrink-0 text-[13px] font-medium text-muted md:block">vs</span>}
+              <FundPicker
+                funds={funds}
+                value={value}
+                slot={i}
+                taken={pick.filter((_, j) => j !== i)}
+                placeholder={i === n ? "Add a third fund" : undefined}
+                onPick={(s) => {
+                  const next = [...pick];
+                  next[i] = s;
+                  setPick(next);
+                }}
+                onRemove={n === 3 ? () => setPick(pick.filter((_, j) => j !== i)) : undefined}
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mb-12 space-y-3">
+        <DataNote
+          quarter={quarter}
+          extra={
+            sectors && sectors.filed.some(Boolean) ? (
+              <>
+                {sectors.labels.map((l, i) => (
+                  <span key={l}>
+                    {i > 0 ? "; " : ""}
+                    {l} filed {date(sectors.filed[i])}
+                  </span>
+                ))}
+              </>
+            ) : null
+          }
+        />
+        {notes.length > 0 && (
+          <div role="status" className="rounded-[14px] border border-border bg-surface-2 px-5 py-4 text-[13px] text-muted">
+            {notes.map((t) => <p key={t}>{t}</p>)}
+          </div>
+        )}
+      </div>
+
+      {coreError ? (
+        <div className="mb-20">
+          <EmptyState title="These holdings didn't load">
+            One of the filings could not be fetched. Check your connection and reload the page, or pick a different fund.
+          </EmptyState>
+        </div>
+      ) : !view ? (
+        <div className="space-y-20">
+          <Skeleton className="h-[360px]" />
+          <Skeleton className="h-[420px]" />
+        </div>
+      ) : (
+        <div className={cx("transition-opacity duration-200 ease-[var(--ease-out)]", pending && "opacity-60")} aria-busy={pending}>
+          <section aria-labelledby="overlap" className="mb-20">
+            <SectionHeading
+              id="overlap"
+              title="How much they overlap"
+              sub={
+                view.sides.length === 2 ? (
+                  <>Circle areas match each fund&apos;s number of stock positions; the overlap matches how many they share.</>
+                ) : (
+                  <>Every pair side by side: shared stocks and how much of the portfolios is the same.</>
+                )
+              }
+            />
+            <OverlapSummary sides={view.sides} cmp={view.cmp} />
+            <Footnotes sides={view.sides} listedWeight={view.listedWeight} options={view.options} />
+          </section>
+
+          <section aria-labelledby="shared" className="mb-20">
+            <SectionHeading
+              id="shared"
+              title={view.sides.length === 2 ? "What they both own" : "What they have in common"}
+              sub={
+                <>
+                  {view.sides.length === 2 ? "Stocks in both portfolios" : "Stocks in at least two of the three portfolios"}, largest combined weight first.
+                  Weight is the share of each fund&apos;s stock portfolio.
+                </>
+              }
+            />
+            <SharedHoldings sides={view.sides} cmp={view.cmp} />
+          </section>
+        </div>
+      )}
+
+      <SectorSection sectors={sectorError ? null : sectors} failed={sectorError} spx={spx?.weights ?? null} spxPeriod={spx?.period ?? null} n={n} />
+    </div>
+  );
+}
+
+function Footnotes({ sides, listedWeight, options }: { sides: Side[]; listedWeight: number[]; options: number[] }) {
+  const capped = sides.map((s, i) => ({ s, i })).filter(({ s }) => s.n > s.listed);
+  const withOptions = sides.map((s, i) => ({ s, o: options[i] })).filter(({ o }) => o > 0);
+  if (!capped.length && !withOptions.length) {
+    return <p className="mt-3 text-[12px] text-muted">Long stock positions only. Counts cover every stock position each fund reported.</p>;
+  }
+  return (
+    <div className="mt-3 space-y-1 text-[12px] text-muted">
+      {capped.map(({ s, i }) => (
+        <p key={s.slug}>
+          {s.name} reported <span className="num">{count(s.n)}</span> stock positions; shared stocks are counted among its{" "}
+          <span className="num">{s.listed}</span> largest, which make up <span className="num">{pct(listedWeight[i])}</span> of its portfolio.
+        </p>
+      ))}
+      {withOptions.map(({ s, o }) => (
+        <p key={s.slug}>
+          {s.name} also reported <span className="num">{count(o)}</span> <Term term="options">option</Term> position{o === 1 ? "" : "s"} (puts and calls), which are not counted here.
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function SectorSection({ sectors, failed, spx, spxPeriod, n }: {
+  sectors: { key: string; maps: Record<string, number>[]; labels: string[] } | null;
+  failed: boolean;
+  spx: Record<string, number> | null;
+  spxPeriod: string | null;
+  n: number;
+}) {
+  const names = sectors ? sectorOrder(sectors.maps, spx) : [];
+  const gap = sectors ? biggestGap(sectors.maps) : null;
+  const k = sectors?.maps.length ?? n;
+  const rowH = k <= 2 ? 34 : 40;
+  return (
+    <section aria-labelledby="sectors">
+      <SectionHeading
+        id="sectors"
+        title="Where they differ by sector"
+        sub="Share of each stock portfolio in every sector, with the S&P 500 for reference."
+        right={
+          sectors && (
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted" aria-label="Chart key">
+              {sectors.labels.map((l, i) => (
+                <li key={l} className="flex items-center gap-1.5"><Swatch i={i} />{l}</li>
+              ))}
+              {spx && (
+                <li className="flex items-center gap-1.5">
+                  <span aria-hidden className="inline-block h-3 w-[2px] rounded-full bg-text opacity-75" />S&amp;P 500
+                </li>
+              )}
+            </ul>
+          )
+        }
+      />
+      <div className="rounded-[14px] border border-border bg-surface p-5 sm:p-6">
+        {failed ? (
+          <p className="py-10 text-center text-[13px] text-muted">The sector data didn&apos;t load. Reload the page to try again.</p>
+        ) : !sectors ? (
+          <Skeleton className="h-[380px]" />
+        ) : !names.length ? (
+          <p className="py-10 text-center text-[13px] text-muted">No sector data for these filings yet.</p>
+        ) : (
+          <>
+            {gap && (
+              <p className="mb-5 text-[14px] text-text">
+                Biggest gap: <span className="font-medium">{gap.sector}</span>
+                <span className="text-muted">
+                  {" "}— {sectors.labels[gap.hi]} <span className="num text-text">{pct(sectors.maps[gap.hi][gap.sector] ?? 0)}</span> vs{" "}
+                  {sectors.labels[gap.lo]} <span className="num text-text">{pct(sectors.maps[gap.lo][gap.sector] ?? 0)}</span>
+                </span>
+              </p>
+            )}
+            <SectorBars key={k} names={names} funds={sectors.maps} labels={sectors.labels} spx={spx} height={Math.max(240, names.length * rowH + 16)} />
+          </>
+        )}
+      </div>
+      <p className="mt-3 text-[12px] text-muted">
+        Sectors from SEC SIC codes; S&amp;P 500 from <Term term="SPY">SPY</Term>&apos;s N-PORT filing
+        {spxPeriod ? <> (holdings as of {date(spxPeriod)})</> : null}. &ldquo;Unclassified&rdquo; means no sector is on record for that holding yet.
+        {" "}Quarter shown: {quarterLabelSafe(sectors?.key)}.
+      </p>
+    </section>
+  );
+}
+
+function quarterLabelSafe(key: string | undefined): string {
+  if (!key) return "—";
+  const qs = Array.from(new Set(key.split("|").map((p) => p.split("@")[1])));
+  return qs.map(quarterLabel).join(" / ");
+}
+
+export function CompareSkeleton() {
+  return (
+    <div aria-hidden>
+      <div className="mb-6 flex flex-col gap-3 md:flex-row">
+        <Skeleton className="h-14 flex-1 md:max-w-[320px]" />
+        <Skeleton className="h-14 flex-1 md:max-w-[320px]" />
+        <Skeleton className="h-14 flex-1 md:max-w-[320px]" />
+      </div>
+      <Skeleton className="mb-12 h-4 w-80 max-w-full" />
+      <Skeleton className="h-[360px]" />
+    </div>
+  );
+}

@@ -7,7 +7,7 @@ import type { FundQuarterDetail } from "@/lib/types";
 import { ChangeChip, InlineBar, SectionHeading, Skeleton, Term, TickerLink, cx } from "../ui";
 import { plural } from "./util";
 
-export function HoldingsList({ detail, q }: { detail: FundQuarterDetail | undefined; q: string }) {
+export function HoldingsList({ detail, q, stale = false }: { detail: FundQuarterDetail | undefined; q: string; stale?: boolean }) {
   const [open, setOpen] = useState(false);
   if (!detail) {
     return (
@@ -21,7 +21,7 @@ export function HoldingsList({ detail, q }: { detail: FundQuarterDetail | undefi
   const maxW = holdings[0]?.w ?? 1;
 
   return (
-    <section aria-labelledby="all-holdings">
+    <section aria-labelledby="all-holdings" aria-busy={stale || undefined} className={cx("transition-opacity duration-200 ease-[var(--ease-out)]", stale && "opacity-50")}>
       <SectionHeading
         id="all-holdings"
         title="All holdings"
@@ -37,9 +37,9 @@ export function HoldingsList({ detail, q }: { detail: FundQuarterDetail | undefi
           className="flex w-full items-center justify-between gap-4 rounded-[14px] px-5 py-4 text-left transition-colors duration-150 hover:bg-surface-2"
         >
           <span className="text-[14px] font-medium text-text">
-            {open ? "Hide holdings" : `Show all ${holdings.length.toLocaleString("en-US")} holdings`}
+            {open ? "Hide holdings" : <>Show all <span className="num">{holdings.length.toLocaleString("en-US")}</span> holdings</>}
             {holdingsTotal > holdings.length && (
-              <span className="ml-2 text-[12px] font-normal text-muted">largest {holdings.length} of {holdingsTotal.toLocaleString("en-US")}</span>
+              <span className="ml-2 text-[12px] font-normal text-muted">largest <span className="num">{holdings.length}</span> of <span className="num">{holdingsTotal.toLocaleString("en-US")}</span></span>
             )}
           </span>
           <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"

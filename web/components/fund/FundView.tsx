@@ -22,10 +22,13 @@ export default function FundView({ entry, quarters }: { entry: FundIndexEntry; q
   const filed = useMemo(() => quarters.map((x) => x.q), [quarters]);
   const r = resolveQuarter(filed, quarter, entry.name);
   const fq = quarters.find((x) => x.q === r.q) ?? quarters[quarters.length - 1];
-  const prevQ = filed[filed.indexOf(fq.q) - 1] ?? null;
-
   const { data: fund } = useData<Fund>(`fund/${entry.slug}.json`);
-  const { data: detail } = useData<FundQuarterDetail>(`fund/${entry.slug}/${fq.q}.json`);
+  const { data: detail, loading: detailLoading } = useData<FundQuarterDetail>(`fund/${entry.slug}/${fq.q}.json`);
+  // While the next quarter's file loads, the previous one stays on screen (dimmed) and is labelled with ITS quarter,
+  // so a heading never claims a quarter the rows do not come from.
+  const dq = detail?.q ?? fq.q;
+  const stale = detailLoading && !!detail;
+  const prevQ = filed[filed.indexOf(dq) - 1] ?? null;
 
   return (
     <div className="page-enter">
@@ -46,11 +49,11 @@ export default function FundView({ entry, quarters }: { entry: FundIndexEntry; q
 
       <HoldingsMap fund={fund} q={fq.q} name={entry.name} />
       <HistorySection fund={fund} q={fq.q} name={entry.name} />
-      <MovesTable detail={detail} q={fq.q} prevQ={prevQ} />
+      <MovesTable detail={detail} q={dq} prevQ={prevQ} stale={stale} />
       <Concentration fq={fq} slug={entry.slug} />
       <SectorMix sectors={fund?.sectors[fq.q]} loading={!fund} q={fq.q} />
       <CopycatTeaser fund={fund} name={entry.name} />
-      <HoldingsList detail={detail} q={fq.q} />
+      <HoldingsList detail={detail} q={dq} stale={stale} />
     </div>
   );
 }
@@ -65,17 +68,23 @@ function FundHeader({ entry, fq, fund }: { entry: FundIndexEntry; fq: FundQuarte
     {
       label: "Stock portfolio",
       value: money(fq.stockValue),
-      sub: hasOptionValue ? <>{money(fq.value)} incl. <Term term="options">options</Term></> : "Long US stocks reported",
+      sub: hasOptionValue ? <><span className="num">{money(fq.value)}</span> incl. <Term term="options">options</Term></> : "Long US stocks reported",
     },
     {
       label: "Stock positions",
       value: count(fq.n),
-      sub: fq.nOptions > 0 ? <>+ {fq.nOptions.toLocaleString("en-US")} <Term term="options">option</Term> position{fq.nOptions === 1 ? "" : "s"}</> : "No options reported",
+      sub: fq.nOptions > 0 ? <>+ <span className="num">{fq.nOptions.toLocaleString("en-US")}</span> <Term term="options">option</Term> position{fq.nOptions === 1 ? "" : "s"}</> : "No options reported",
     },
     {
       label: "Filed",
-      value: date(fq.filedAt),
-      sub: <>Quarter ended {date(fq.period)}{amended ? <> · amended {date(fq.lastFiledAt)}</> : null}</>,
+      // Year set small and muted so the date fits a half-width cell at 375px without truncating.
+      value: (
+        <>
+          {date(fq.filedAt).replace(/, \d{4}$/, "")}
+          <span className="text-[0.55em] tracking-normal text-muted">, {fq.filedAt.slice(0, 4)}</span>
+        </>
+      ),
+      sub: <>Quarter ended <span className="num">{date(fq.period)}</span>{amended ? <> · amended <span className="num">{date(fq.lastFiledAt)}</span></> : null}</>,
     },
     {
       label: "SEC CIK",
@@ -83,6 +92,7 @@ function FundHeader({ entry, fq, fund }: { entry: FundIndexEntry; fq: FundQuarte
         <a href={edgarUrl(fq.cik || entry.cik)} target="_blank" rel="noreferrer" className="hover:underline hover:decoration-border-strong hover:underline-offset-4">
           {fq.cik || entry.cik}
           <span aria-hidden className="ml-1 text-[16px] text-muted">↗</span>
+          <span className="sr-only"> (SEC EDGAR, opens in a new tab)</span>
         </a>
       ),
       sub: "All 13F filings on EDGAR",
@@ -107,14 +117,15 @@ function FundHeader({ entry, fq, fund }: { entry: FundIndexEntry; fq: FundQuarte
         right={
           <div className="flex items-center gap-2">
             <StarButton kind="funds" id={entry.slug} label={entry.name} />
-            {top5 && <ShareButton target={shareRef} filename={`${entry.slug}-${fq.q}`} />}
+            {/* always rendered so the header does not shift when the fund file arrives; a click before then is a no-op */}
+            <ShareButton target={shareRef} filename={`${entry.slug}-${fq.q}`} />
           </div>
         }
       />
 
       <section aria-label="At a glance" className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-border bg-border lg:grid-cols-4">
         {stats.map((s, i) => (
-          <div key={i} className="min-w-0 bg-bg px-5 py-6 sm:px-6">
+          <div key={i} className="min-w-0 bg-bg px-4 py-6 sm:px-6">
             <Label>{s.label}</Label>
             <div className="num mt-3 truncate text-[24px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[30px]">{s.value}</div>
             <div className="mt-2 text-[12px] text-muted">{s.sub}</div>

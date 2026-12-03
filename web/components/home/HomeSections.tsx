@@ -64,7 +64,7 @@ export function QuarterIn30() {
   return (
     <section aria-labelledby="q30" className="mb-20">
       <SectionHeading id="q30" title="This quarter in 30 seconds" sub={<DataNote quarter={quarter} extra={data ? `${data.filed} funds filed` : undefined} />} />
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {!data ? (
           [0, 1, 2].map((i) => <Skeleton key={i} className="h-[220px]" />)
         ) : (
@@ -135,13 +135,19 @@ export function LatestFilings() {
             : data.slice(0, 8).map((f) => (
               <li key={f.url} className="flex items-center gap-4 px-5 py-3.5 transition-colors duration-150 hover:bg-surface-2">
                 <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", fresh(f.filedAt) ? "pulse-dot bg-buy" : "bg-surface-3")} aria-hidden />
-                <Link href={`/fund/${f.f}/`} className="min-w-0 flex-1 truncate text-[14px] font-medium text-text hover:underline hover:underline-offset-4">{f.name}</Link>
+                <div className="min-w-0 flex-1">
+                  <Link href={`/fund/${f.f}/`} className="block truncate text-[14px] font-medium text-text hover:underline hover:underline-offset-4">{f.name}</Link>
+                  {/* phones: meta under the name so the name keeps its width */}
+                  <div className="mt-0.5 text-[12px] text-muted sm:hidden">
+                    {f.form === "13F-HR/A" ? "Amendment" : "Holdings report"} · <span className="num">{date(f.filedAt)}</span>
+                  </div>
+                </div>
                 <span className="hidden text-[12px] text-muted sm:inline">
                   {f.form === "13F-HR/A" ? <>Amendment{f.amend ? ` · ${f.amend.toLowerCase()}` : ""}</> : "Holdings report"} · {quarterLabel(f.q)}
                 </span>
                 {fresh(f.filedAt) && <span className="sr-only">New filing</span>}
-                <span className="num w-[70px] text-right text-[13px] text-text">{money(f.v)}</span>
-                <a href={f.url} target="_blank" rel="noreferrer" className="num w-[96px] text-right text-[12px] text-muted hover:text-text" aria-label={`${f.name} filing on SEC EDGAR, filed ${date(f.filedAt)}`}>
+                <span className="num text-right text-[13px] text-text sm:w-[70px]">{money(f.v)}</span>
+                <a href={f.url} target="_blank" rel="noreferrer" className="num hidden w-[96px] text-right text-[12px] text-muted hover:text-text sm:block" aria-label={`${f.name} filing on SEC EDGAR, filed ${date(f.filedAt)} (opens in a new tab)`}>
                   {date(f.filedAt)}
                 </a>
               </li>

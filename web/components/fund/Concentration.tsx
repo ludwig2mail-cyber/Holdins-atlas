@@ -40,7 +40,7 @@ export function Concentration({ fq, slug }: { fq: FundQuarter; slug: string }) {
         <div className="p-6">
           <Label><Term term="top-10 weight">Top-10 weight</Term></Label>
           <div className="num mt-3 text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{pct(fq.top10)}</div>
-          <div className="relative mt-4 h-2 rounded-full bg-surface-3" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fq.top10 * 100)} aria-label="Top-10 weight">
+          <div className="relative mt-4 h-2 rounded-full bg-surface-3" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fq.top10 * 100)} aria-valuetext={`${pct(fq.top10)} of the stock portfolio in the ten largest positions`} aria-label="Top-10 weight">
             <div
               className="h-full origin-left rounded-full bg-accent transition-transform duration-300 ease-[var(--ease-out)]"
               style={{ transform: `scaleX(${Math.min(1, fq.top10)})` }}

@@ -66,13 +66,20 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
   const slug = picked ?? best?.slug ?? rows[0]?.slug;
   const row = rows.find((r) => r.slug === slug);
   const m = row?.[method];
-  const { data: fund } = useData<Fund>(slug ? `fund/${slug}.json` : null);
+  const { data: fund, error } = useData<Fund>(slug ? `fund/${slug}.json` : null);
   const curve = curveOf(fund, method);
+  // useData keeps the previous fund while the next one loads: keep its curve on screen (dimmed) so the chart morphs.
+  const stale = !!fund && fund.slug !== row?.slug;
   const featured = useRef<HTMLElement>(null);
 
   const select = (s: string, scroll: boolean) => {
     setPicked(s);
     if (scroll) featured.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  };
+  // Switching the weighting compares the same fund under the other method; it must not silently swap in a new "best" fund.
+  const changeMethod = (next: typeof method) => {
+    if (!picked && slug) setPicked(slug);
+    setMethod(next);
   };
 
   if (!rows.length || !row) {
@@ -86,7 +93,7 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
         <Card className="p-5 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <FundSelect id="score-fund" label="Copy this fund" rows={rows} value={row.slug} onChange={(s) => select(s, false)} className="w-full sm:w-[340px]" />
-            <MethodToggle value={method} onChange={setMethod} />
+            <MethodToggle value={method} onChange={changeMethod} />
           </div>
 
           {m ? (
@@ -106,9 +113,13 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
               </p>
 
               <div className="mt-6">
-                {curve ? (
-                  <ScoreCurveChart curve={curve} name={fund?.name ?? row.name} methodKey={`${fund?.slug}:${method}`} />
-                ) : fund && fund.slug === row.slug ? (
+                {error && !curve ? (
+                  <EmptyState title="Couldn't load this chart">The weekly copycat curve for {row.name} did not load. Try again in a moment.</EmptyState>
+                ) : curve ? (
+                  <div aria-busy={stale} className={cx("transition-opacity duration-200 ease-[var(--ease-out)]", stale && "opacity-50")}>
+                    <ScoreCurveChart curve={curve} name={fund?.name ?? row.name} methodKey={`${fund?.slug}:${method}`} />
+                  </div>
+                ) : fund && !stale ? (
                   <EmptyState title="No curve for this method">This fund has no weekly copycat curve for this weighting.</EmptyState>
                 ) : (
                   <Skeleton className="h-[280px] w-full sm:h-[340px]" />
@@ -137,7 +148,7 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
         <HonestyNote className="mt-4" />
       </section>
 
-      <Leaderboard rows={rows} method={method} onMethod={setMethod} selected={row.slug} onSelect={(s) => select(s, true)} />
+      <Leaderboard rows={rows} method={method} onMethod={changeMethod} selected={row.slug} onSelect={(s) => select(s, true)} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 // Small shared building blocks. Pages compose these; they never restyle them.
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { animate, useInView } from "motion/react";
 import type { ChangeType, Style } from "@/lib/types";
 import { STYLE_LABEL, date, quarterLabel } from "@/lib/format";
@@ -131,13 +131,22 @@ export const GLOSSARY: Record<string, string> = {
 export function Term({ term, children }: { term: keyof typeof GLOSSARY | string; children?: React.ReactNode }) {
   const id = useId();
   const [open, setOpen] = useState(false);
+  const [shift, setShift] = useState(0);
+  const tip = useRef<HTMLSpanElement>(null);
+  // Keep the tooltip inside the viewport (phones): nudge it sideways after it opens.
+  useLayoutEffect(() => {
+    if (!open || !tip.current) return setShift(0);
+    const r = tip.current.getBoundingClientRect();
+    const w = document.documentElement.clientWidth;
+    setShift(r.left < 8 ? 8 - r.left : r.right > w - 8 ? w - 8 - r.right : 0);
+  }, [open]);
   const text = GLOSSARY[term];
   if (!text) return <>{children ?? term}</>;
   return (
     <span className="relative inline-block" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
       <button
         type="button"
-        aria-describedby={id}
+        aria-describedby={open ? id : undefined}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onClick={() => setOpen((o) => !o)}
@@ -145,17 +154,18 @@ export function Term({ term, children }: { term: keyof typeof GLOSSARY | string;
       >
         {children ?? term}
       </button>
-      <span
-        role="tooltip"
-        id={id}
-        className={cx(
-          "pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-64 -translate-x-1/2 rounded-[10px] border border-border-strong bg-surface-2 px-3 py-2 text-left text-[12px] font-normal normal-case leading-[1.45] tracking-normal text-text shadow-[var(--shadow-lift)]",
-          "origin-bottom transition-[opacity,transform] duration-150 ease-[var(--ease-out)]",
-          open ? "scale-100 opacity-100" : "scale-[0.97] opacity-0",
-        )}
-      >
-        {text}
-      </span>
+      {/* rendered only while open, so a closed tooltip never widens the page; enters via @starting-style, exits instantly */}
+      {open && (
+        <span
+          ref={tip}
+          role="tooltip"
+          id={id}
+          style={{ transform: `translateX(calc(-50% + ${shift}px))` }}
+          className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-64 max-w-[calc(100vw-16px)] origin-bottom rounded-[10px] border border-border-strong bg-surface-2 px-3 py-2 text-left text-[12px] font-normal normal-case leading-[1.45] tracking-normal text-text shadow-[var(--shadow-lift)] transition-opacity duration-150 ease-[var(--ease-out)] starting:opacity-0"
+        >
+          {text}
+        </span>
+      )}
     </span>
   );
 }
@@ -233,13 +243,13 @@ export function PageHeader({ eyebrow, title, sub, right }: { eyebrow?: React.Rea
 
 export function TickerLink({ s, t, n, className }: { s: string | null; t: string | null; n: string; className?: string }) {
   const body = (
-    <span className={cx("inline-flex min-w-0 items-baseline gap-2", className)}>
-      {t && <span className="num font-semibold text-text">{t}</span>}
-      <span className={cx("truncate", t ? "text-muted" : "text-text")}>{n}</span>
+    <span className={cx("flex min-w-0 items-baseline gap-2", className)}>
+      {t && <span className="num shrink-0 font-semibold text-text">{t}</span>}
+      <span className={cx("min-w-0 truncate", t ? "text-muted" : "text-text")}>{n}</span>
     </span>
   );
   return s ? (
-    <Link href={`/stock/${s}/`} className="min-w-0 rounded hover:underline hover:decoration-border-strong hover:underline-offset-4">
+    <Link href={`/stock/${s}/`} className="block min-w-0 rounded hover:underline hover:decoration-border-strong hover:underline-offset-4">
       {body}
     </Link>
   ) : (

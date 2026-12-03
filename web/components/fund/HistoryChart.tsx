@@ -47,10 +47,10 @@ export default function HistoryChart({ history, markQ, name }: { history: Histor
             smooth: false,
             data,
             color,
-            lineStyle: { width: 1.5, color: c.surface },
+            lineStyle: { width: 2, color: c.surface },
             itemStyle: { color, borderColor: c.surface },
             areaStyle: { color, opacity: 1 },
-            emphasis: { focus: "series", lineStyle: { width: 1.5, color: c.surface } },
+            emphasis: { focus: "series", lineStyle: { width: 2, color: c.surface } },
             blur: { areaStyle: { opacity: 0.35 } },
             ...extra,
           });

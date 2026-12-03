@@ -1,10 +1,10 @@
 "use client";
 // The 1200×630 share image for one move. Mounted only while an export is running.
 import { forwardRef } from "react";
-import { date, pct, quarterLabel, signedPct } from "@/lib/format";
+import { date, quarterLabel, signedPct } from "@/lib/format";
 import type { QuarterMove } from "@/lib/types";
 import { ShareFrame } from "../ShareFrame";
-import { ACTION, cusipOf, figure } from "./kinds";
+import { ACTION, cusipOf, figure, weight } from "./kinds";
 import type { FundLite } from "./MoveCard";
 
 export const MoveShareCard = forwardRef<HTMLDivElement, { m: QuarterMove; fund: FundLite; quarter: string; filed: string | null }>(
@@ -18,14 +18,14 @@ export const MoveShareCard = forwardRef<HTMLDivElement, { m: QuarterMove; fund: 
       : `Source: SEC Form 13F for ${quarterLabel(quarter)}`;
     return (
       <ShareFrame ref={ref} eyebrow={`Biggest moves · ${quarterLabel(quarter)}`} footer={footer}>
-        <div className="flex items-center" style={{ gap: 20 }}>
+        <div className="flex min-w-0 items-center" style={{ gap: 20 }}>
           <span
             className="inline-flex shrink-0 items-center justify-center border border-border bg-surface-2 font-semibold text-text"
             style={{ width: 60, height: 60, borderRadius: 16, fontSize: 22 }}
           >
             {fund.initials}
           </span>
-          <span className="truncate" style={{ fontSize: 34, fontWeight: 600, letterSpacing: "-0.02em" }}>{fund.name}</span>
+          <span className="min-w-0 truncate" style={{ fontSize: 34, fontWeight: 600, letterSpacing: "-0.02em" }}>{fund.name}</span>
         </div>
 
         <div style={{ marginTop: 36, fontSize: 22, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: a.tone }}>
@@ -37,10 +37,10 @@ export const MoveShareCard = forwardRef<HTMLDivElement, { m: QuarterMove; fund: 
           {m.t ? (
             <>
               <span className="num shrink-0" style={{ fontSize: 104, fontWeight: 600, lineHeight: 1.05, letterSpacing: "-0.03em" }}>{m.t}</span>
-              <span className="truncate" style={{ fontSize: 32, color: "var(--muted)" }}>{m.n}</span>
+              <span className="min-w-0 truncate" style={{ fontSize: 32, color: "var(--muted)" }}>{m.n}</span>
             </>
           ) : (
-            <span className="truncate" style={{ fontSize: 68, fontWeight: 600, lineHeight: 1.15, letterSpacing: "-0.025em" }}>{m.n}</span>
+            <span className="min-w-0 truncate" style={{ fontSize: 68, fontWeight: 600, lineHeight: 1.15, letterSpacing: "-0.025em" }}>{m.n}</span>
           )}
           {m.etf && (
             <span className="shrink-0 border border-border" style={{ fontSize: 18, fontWeight: 600, letterSpacing: "0.06em", color: "var(--muted)", borderRadius: 999, padding: "2px 12px" }}>
@@ -52,7 +52,7 @@ export const MoveShareCard = forwardRef<HTMLDivElement, { m: QuarterMove; fund: 
 
         <div className="flex" style={{ marginTop: 44, gap: 88 }}>
           <Big value={fig.value} label={exit ? "stake sold" : m.c === "NEW" ? "new position" : m.c === "ADD" ? "added" : "cut"} />
-          <Big value={pct(exit ? m.wb : m.wa)} label={exit ? "of portfolio before" : "of portfolio now"} />
+          <Big value={weight(exit ? m.wb : m.wa)} label={exit ? "of portfolio before" : "of portfolio now"} />
           {(m.c === "ADD" || m.c === "TRIM") && m.pct != null && <Big value={signedPct(m.pct, 0)} label="change in shares" />}
         </div>
       </ShareFrame>

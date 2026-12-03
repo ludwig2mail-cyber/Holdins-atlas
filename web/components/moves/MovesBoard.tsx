@@ -13,6 +13,7 @@ import { MoveCard, MoveCardSkeleton, type FundLite } from "./MoveCard";
 import { MoveShareCard } from "./MoveShareCard";
 
 const PREVIEW = 12;
+const MAX = 40;
 // First-view entrance: the first nine cards, 30–40ms apart and slightly uneven, all started by 275ms.
 const ENTER = [0, 35, 75, 105, 140, 175, 205, 240, 275];
 const EASE = [0.23, 1, 0.32, 1] as const;
@@ -20,7 +21,7 @@ const EASE = [0.23, 1, 0.32, 1] as const;
 export default function MovesBoard() {
   const { quarter, meta } = useQuarter();
   const reduced = useReducedMotion();
-  const { data } = useData<QuarterFile>(`quarter/${quarter}.json`);
+  const { data, loading, error } = useData<QuarterFile>(`quarter/${quarter}.json`);
   const { data: fundList } = useData<FundIndexEntry[]>("funds.json");
 
   const funds = useMemo(() => new Map((fundList ?? []).map((f) => [f.slug, f])), [fundList]);
@@ -77,7 +78,16 @@ export default function MovesBoard() {
   }, [sharing, shownQ]);
 
   const info = meta.quarterInfo[quarter];
-  const list = data?.moves[kind] ?? [];
+  // most recent original filing among tracked funds for this quarter (funds.json `f`)
+  const lastFiled = useMemo(() => {
+    let max = "";
+    for (const f of fundList ?? []) {
+      const d = f.q[quarter]?.f;
+      if (d && d > max) max = d;
+    }
+    return max || null;
+  }, [fundList, quarter]);
+  const list = (data?.moves[kind] ?? []).slice(0, MAX);
   const shown = expanded ? list : list.slice(0, PREVIEW);
   const firstQuarter = data && meta.quarters[0] === data.q;
   const k = KINDS.find((x) => x.key === kind)!;
@@ -87,14 +97,31 @@ export default function MovesBoard() {
       <div className="mb-8 space-y-5">
         <DataNote
           quarter={quarter}
-          extra={info ? <>{info.filed} of {meta.fundsTracked} funds filed · <Term term="filing deadline">deadline</Term> {date(info.deadline)}</> : undefined}
+          extra={
+            info ? (
+              <>
+                <span className="num">{info.filed}</span> of <span className="num">{meta.fundsTracked}</span> funds filed
+                {lastFiled && <>, latest on <span className="num">{date(lastFiled)}</span></>} ·{" "}
+                <Term term="filing deadline">deadline</Term> <span className="num">{date(info.deadline)}</span>
+              </>
+            ) : undefined
+          }
         />
-        <Segmented value={kind} counts={data?.moves} onPick={pick} instant={view.instant || reduced} />
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <Segmented value={kind} counts={data?.moves} onPick={pick} instant={view.instant || reduced} />
+          {data && list.length > 0 && (
+            <p className="text-[13px] text-muted">
+              Top <span className="num">{list.length}</span> by dollar size, across all tracked funds
+            </p>
+          )}
+        </div>
       </div>
 
-      <section id="moves-panel" role="tabpanel" aria-labelledby={`moves-tab-${kind}`} aria-busy={!data}>
-        {!data ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <section id="moves-panel" role="tabpanel" aria-labelledby={`moves-tab-${kind}`} aria-busy={loading}>
+        {!data && error ? (
+          <EmptyState title="Couldn't load this quarter">Check your connection and reload the page, or pick another quarter.</EmptyState>
+        ) : !data ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }, (_, i) => <MoveCardSkeleton key={i} />)}
           </div>
         ) : (
@@ -115,7 +142,7 @@ export default function MovesBoard() {
                       : "Try another category or quarter."}
                   </EmptyState>
                 ) : (
-                  <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                     {shown.map((m, i) => (
                       <li key={moveId(m)} className="min-w-0">
                         <MoveCard
@@ -197,11 +224,12 @@ function Segmented({ value, counts, onPick, instant }: {
     <div
       role="tablist"
       aria-label="Type of move"
-      className="grid grid-cols-2 gap-1 rounded-[14px] border border-border bg-surface p-1 sm:inline-grid sm:grid-flow-col sm:grid-cols-none sm:rounded-full"
+      className="grid w-full grid-cols-2 gap-1 rounded-[14px] border border-border bg-surface p-1 sm:inline-grid sm:w-auto sm:grid-flow-col sm:grid-cols-none sm:rounded-full"
       onKeyDown={(e) => {
-        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
         e.preventDefault();
-        const i = KINDS.findIndex((x) => x.key === value) + (e.key === "ArrowRight" ? 1 : -1);
+        const cur = KINDS.findIndex((x) => x.key === value);
+        const i = e.key === "Home" ? 0 : e.key === "End" ? KINDS.length - 1 : cur + (e.key === "ArrowRight" ? 1 : -1);
         const next = KINDS[(i + KINDS.length) % KINDS.length].key;
         onPick(next, true);
         document.getElementById(`moves-tab-${next}`)?.focus();
@@ -236,7 +264,10 @@ function Segmented({ value, counts, onPick, instant }: {
             <span aria-hidden className="relative text-[10px]">{x.glyph}</span>
             <span className="relative lg:hidden">{x.short}</span>
             <span className="relative hidden lg:inline">{x.label}</span>
-            <span className="num relative text-[12px] text-muted">{counts ? counts[x.key].length : "–"}</span>
+            {/* fixed width so the sliding marker doesn't resize when counts arrive */}
+            <span className="num relative inline-block min-w-[2ch] text-right text-[12px] text-muted">
+              {counts ? Math.min(counts[x.key].length, MAX) : "–"}
+            </span>
           </button>
         );
       })}

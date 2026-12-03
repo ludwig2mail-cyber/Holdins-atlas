@@ -25,7 +25,7 @@ export function QuarterSelector({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex items-center rounded-full border border-border bg-surface">
       <button type="button" onClick={() => step(-1)} disabled={i <= 0} aria-label="Previous quarter"
-        className="press flex h-8 w-8 items-center justify-center rounded-full text-muted hover:text-text disabled:opacity-30">
+        className={cx("press h-8 w-8", compact ? "hidden sm:flex" : "flex", " items-center justify-center rounded-full text-muted hover:text-text disabled:opacity-30")}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m15 6-6 6 6 6" /></svg>
       </button>
       <label className="relative">
@@ -41,24 +41,34 @@ export function QuarterSelector({ compact = false }: { compact?: boolean }) {
         </select>
       </label>
       <button type="button" onClick={() => step(1)} disabled={isLatest} aria-label="Next quarter"
-        className="press flex h-8 w-8 items-center justify-center rounded-full text-muted hover:text-text disabled:opacity-30">
+        className={cx("press h-8 w-8 items-center justify-center rounded-full text-muted hover:text-text disabled:opacity-30", compact ? "hidden sm:flex" : "flex")}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m9 6 6 6-6 6" /></svg>
       </button>
     </div>
   );
 }
 
-function ThemeToggle() {
+function ThemeToggle({ className }: { className?: string }) {
   const theme = useTheme();
   return (
     <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
       aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-      className="press flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted hover:text-text">
+      className={cx("press h-8 w-8", className ?? "flex", " items-center justify-center rounded-full border border-border text-muted hover:text-text")}>
       {theme === "dark" ? (
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
       ) : (
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
       )}
+    </button>
+  );
+}
+
+function MenuThemeItem({ tabIndex }: { tabIndex: number }) {
+  const theme = useTheme();
+  return (
+    <button type="button" tabIndex={tabIndex} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+      className="block w-full rounded-[8px] px-3 py-2 text-left text-[13px] text-muted hover:bg-surface-2 hover:text-text sm:hidden">
+      {theme === "dark" ? "Light theme" : "Dark theme"}
     </button>
   );
 }
@@ -77,7 +87,7 @@ export default function TopBar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] backdrop-blur-xl">
-      <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-3 px-4 sm:gap-4 sm:px-6">
         <Link href="/" className="flex shrink-0 items-center gap-2 rounded-md" aria-label="Holdings Atlas home">
           <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden>
             <rect x="2" y="2" width="9" height="13" rx="2.5" fill="var(--accent)" />
@@ -109,7 +119,7 @@ export default function TopBar() {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           </button>
           <QuarterSelector compact />
-          <ThemeToggle />
+          <ThemeToggle className="hidden sm:flex" />
           <div className="relative" ref={menuRef}>
             <button type="button" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label="More pages"
               className="press flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted hover:text-text">
@@ -124,6 +134,7 @@ export default function TopBar() {
                   {n.label}
                 </Link>
               ))}
+              <MenuThemeItem tabIndex={menu ? 0 : -1} />
               <button type="button" tabIndex={menu ? 0 : -1} onClick={() => window.dispatchEvent(new Event("atlas:help"))}
                 className="block w-full rounded-[8px] px-3 py-2 text-left text-[13px] text-muted hover:bg-surface-2 hover:text-text">
                 Keyboard shortcuts <kbd className="num ml-1 text-faint">?</kbd>

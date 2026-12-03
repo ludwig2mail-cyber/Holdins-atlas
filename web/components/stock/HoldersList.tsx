@@ -12,13 +12,38 @@ type Row = StockFile["holders"][string][number];
 type Key = "name" | "v" | "sh" | "w" | "dsh";
 const COLLAPSED = 10;
 
-const COLS: { key: Key; label: string; short: string; align: "left" | "right"; width?: string }[] = [
+const COLS: { key: Key; label: string; short: string; align: "left" | "right"; width?: string; cell?: string }[] = [
   { key: "name", label: "Fund", short: "Fund", align: "left" },
   { key: "v", label: "Value", short: "Value", align: "right", width: "w-[96px]" },
-  { key: "sh", label: "Shares", short: "Shares", align: "right", width: "w-[92px]" },
+  { key: "sh", label: "Shares", short: "Shares", align: "right", width: "w-[92px]", cell: "hidden md:table-cell" },
   { key: "w", label: "Portfolio weight", short: "Weight", align: "right", width: "w-[140px] lg:w-[200px]" },
   { key: "dsh", label: "Change", short: "Change", align: "right", width: "w-[120px]" },
 ];
+
+/**
+ * The preliminary export sometimes lists one fund twice in a quarter (two share classes / CUSIPs of the same issuer).
+ * Fold those into one row per fund so keys stay unique and the list matches the "funds holding" count.
+ */
+function mergeByFund(rows: Row[]): Row[] {
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) groups.set(r.f, [...(groups.get(r.f) ?? []), r]);
+  const out: Row[] = [];
+  for (const g of groups.values()) {
+    if (g.length === 1) {
+      out.push(g[0]);
+      continue;
+    }
+    const live = g.filter((r) => r.c !== "EXIT");
+    if (live.length === 0) {
+      out.push(g[0]);
+      continue;
+    }
+    const base = live.reduce((a, b) => (b.v > a.v ? b : a));
+    const sum = (k: "sh" | "v" | "w") => live.reduce((t, r) => t + r[k], 0);
+    out.push({ ...base, sh: sum("sh"), v: sum("v"), w: sum("w") });
+  }
+  return out;
+}
 
 function signedShares(d: number | null): string {
   if (d == null) return "—";
@@ -33,8 +58,9 @@ export default function HoldersList({ rows, funds, hasPrev }: { rows: Row[]; fun
   const name = (f: string) => funds[f]?.name ?? f;
 
   const { holders, exits, maxW } = useMemo(() => {
-    const holders = rows.filter((r) => r.c !== "EXIT");
-    const exits = rows.filter((r) => r.c === "EXIT").sort((a, b) => Math.abs(b.dsh ?? 0) - Math.abs(a.dsh ?? 0));
+    const merged = mergeByFund(rows);
+    const holders = merged.filter((r) => r.c !== "EXIT");
+    const exits = merged.filter((r) => r.c === "EXIT").sort((a, b) => Math.abs(b.dsh ?? 0) - Math.abs(a.dsh ?? 0));
     const val = (r: Row): number | string => (sort.key === "name" ? name(r.f).toLowerCase() : sort.key === "dsh" ? r.dsh ?? 0 : r[sort.key]);
     holders.sort((a, b) => {
       const x = val(a), y = val(b);
@@ -80,7 +106,7 @@ export default function HoldersList({ rows, funds, hasPrev }: { rows: Row[]; fun
               <li key={r.f} className="px-4 py-4">
                 <div className="flex items-start justify-between gap-3">
                   <FundName f={r.f} fund={funds[r.f]} />
-                  {hasPrev ? <ChangeChip c={r.c} className="shrink-0" /> : null}
+                  {hasPrev && r.c ? <ChangeChip c={r.c} className="shrink-0" /> : null}
                 </div>
                 <dl className="mt-4 grid grid-cols-3 gap-3">
                   <MiniStat label="Value" value={money(r.v)} />
@@ -89,7 +115,7 @@ export default function HoldersList({ rows, funds, hasPrev }: { rows: Row[]; fun
                 </dl>
                 <div className="mt-3 flex items-center gap-3">
                   <InlineBar value={r.w} max={maxW} className="flex-1" />
-                  <span className={cx("num shrink-0 text-[12px]", tone(r.dsh))}>{signedShares(r.dsh)}</span>
+                  {hasPrev && r.c ? <span className={cx("num shrink-0 text-[12px]", tone(r.dsh))}>{signedShares(r.dsh)}</span> : null}
                 </div>
               </li>
             ))}
@@ -103,7 +129,7 @@ export default function HoldersList({ rows, funds, hasPrev }: { rows: Row[]; fun
                   const on = sort.key === c.key;
                   return (
                     <th key={c.key} scope="col" aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
-                      className={cx("py-3 font-normal", c.width, i === 0 ? "pl-5 pr-3 text-left" : "px-3 text-right", i === COLS.length - 1 && "pr-5")}>
+                      className={cx("py-3 font-normal", c.width, c.cell, i === 0 ? "pl-5 pr-3 text-left" : "px-3 text-right", i === COLS.length - 1 && "pr-5")}>
                       <button type="button" onClick={() => setKey(c.key)}
                         className={cx("inline-flex items-center gap-1 text-[12px] font-medium uppercase tracking-[0.06em] hover:text-text", on ? "text-text" : "text-muted")}>
                         {c.label}
@@ -119,7 +145,7 @@ export default function HoldersList({ rows, funds, hasPrev }: { rows: Row[]; fun
                 <tr key={r.f} className="transition-colors duration-150 hover:bg-surface-2">
                   <td className="py-3 pl-5 pr-3"><FundName f={r.f} fund={funds[r.f]} /></td>
                   <td className="num px-3 text-right text-[14px] text-text">{money(r.v)}</td>
-                  <td className="num px-3 text-right text-[13px] text-muted">{count(r.sh)}</td>
+                  <td className="num hidden px-3 text-right text-[13px] text-muted md:table-cell">{count(r.sh)}</td>
                   <td className="px-3">
                     <div className="flex items-center justify-end gap-3">
                       <InlineBar value={r.w} max={maxW} className="max-w-[120px] flex-1" />
@@ -127,8 +153,8 @@ export default function HoldersList({ rows, funds, hasPrev }: { rows: Row[]; fun
                     </div>
                   </td>
                   <td className="py-3 pl-3 pr-5 text-right">
-                    {hasPrev ? <ChangeChip c={r.c} /> : <span className="text-[13px] text-muted">—</span>}
-                    {hasPrev && r.c !== "HOLD" && <div className={cx("num mt-1 text-[12px]", tone(r.dsh))}>{signedShares(r.dsh)}</div>}
+                    {hasPrev && r.c ? <ChangeChip c={r.c} /> : <span className="text-[13px] text-muted" title="No earlier filing to compare">—</span>}
+                    {hasPrev && r.c && r.c !== "HOLD" && <div className={cx("num mt-1 text-[12px]", tone(r.dsh))}>{signedShares(r.dsh)}</div>}
                   </td>
                 </tr>
               ))}
@@ -149,11 +175,11 @@ export default function HoldersList({ rows, funds, hasPrev }: { rows: Row[]; fun
       {exits.length > 0 && (
         <div className="mt-6">
           <Label className="mb-3">Sold their whole position in {quarterLabel(quarter)}</Label>
-          <Card className="opacity-70">
+          <Card>
             <ul className="divide-y divide-border">
               {exits.map((r) => (
                 <li key={r.f} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-                  <FundName f={r.f} fund={funds[r.f]} compact />
+                  <FundName f={r.f} fund={funds[r.f]} compact dim />
                   <div className="flex shrink-0 items-center gap-3">
                     <span className="num hidden text-[12px] text-muted sm:inline">{signedShares(r.dsh)}</span>
                     <ChangeChip c="EXIT" />
@@ -172,13 +198,19 @@ function tone(d: number | null) {
   return d == null || d === 0 ? "text-muted" : d > 0 ? "text-buy" : "text-sell";
 }
 
-function FundName({ f, fund, compact }: { f: string; fund?: FundRef; compact?: boolean }) {
+function FundName({ f, fund, compact, dim }: { f: string; fund?: FundRef; compact?: boolean; dim?: boolean }) {
   const name = fund?.name ?? f;
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <FundAvatar initials={fund?.initials ?? name.slice(0, 2).toUpperCase()} size={compact ? 28 : 32} />
+      <FundAvatar initials={fund?.initials ?? name.slice(0, 2).toUpperCase()} size={compact ? 28 : 32} className={dim ? "opacity-50" : undefined} />
       <div className="min-w-0">
-        <Link href={`/fund/${f}/`} className="block truncate rounded text-[14px] font-medium text-text hover:underline hover:decoration-border-strong hover:underline-offset-4">
+        <Link
+          href={`/fund/${f}/`}
+          className={cx(
+            "block truncate rounded text-[14px] font-medium hover:underline hover:decoration-border-strong hover:underline-offset-4",
+            dim ? "text-muted hover:text-text" : "text-text",
+          )}
+        >
           {name}
         </Link>
         {fund && !compact && <StyleTag style={fund.style} className="mt-1" />}

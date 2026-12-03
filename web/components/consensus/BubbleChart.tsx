@@ -3,6 +3,7 @@
 // Data items keep id = security key, so quarter and filter changes morph the bubbles in place.
 import * as echarts from "echarts/core";
 import { LabelLayout } from "echarts/features";
+import { useRef } from "react";
 import EChart, { axisStyle, tipRow, tipTitle } from "../charts/EChart";
 import { money } from "@/lib/format";
 import type { Derived, FundInfo } from "./compute";
@@ -33,6 +34,8 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
   const xMin = xs.length ? Math.min(...xs) : 2;
   const xMax = xs.length ? Math.max(...xs) : 10;
   const denom = Math.max(1, fundsTracked);
+  // On touch screens the first tap shows the tooltip; a second tap on the same bubble opens it.
+  const armed = useRef<string | null>(null);
 
   return (
     <EChart
@@ -44,7 +47,15 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
           const x = p as { data?: { id?: string }; event?: { event?: MouseEvent } };
           const r = x.data?.id ? byKey.get(x.data.id) : undefined;
           const ev = x.event?.event;
-          if (r) onPick(r, ev ? { x: ev.clientX, y: ev.clientY } : undefined);
+          if (!r) return;
+          const pt = ev && "pointerType" in ev ? (ev as PointerEvent).pointerType : null;
+          const touch = pt ? pt !== "mouse" : window.matchMedia("(hover: none)").matches;
+          if (touch && armed.current !== r.k) {
+            armed.current = r.k;
+            return;
+          }
+          armed.current = null;
+          onPick(r, ev && "clientX" in ev ? { x: ev.clientX, y: ev.clientY } : undefined);
         },
       }}
       option={(c) => ({

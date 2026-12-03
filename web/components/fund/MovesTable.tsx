@@ -42,7 +42,7 @@ function pctText(m: Move, tab: Tab): string {
   return signedPct(m.pct);
 }
 
-export function MovesTable({ detail, q, prevQ }: { detail: FundQuarterDetail | undefined; q: string; prevQ: string | null }) {
+export function MovesTable({ detail, q, prevQ, stale = false }: { detail: FundQuarterDetail | undefined; q: string; prevQ: string | null; stale?: boolean }) {
   const [picked, setPicked] = useState<Tab | null>(null);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -85,7 +85,7 @@ export function MovesTable({ detail, q, prevQ }: { detail: FundQuarterDetail | u
 
     body = (
       <>
-        <div role="tablist" aria-label="Type of move" className="no-scrollbar -mx-1 mb-4 flex gap-1 overflow-x-auto px-1"
+        <div role="tablist" aria-label="Type of move" className="mb-4 grid grid-cols-4 gap-1 sm:flex"
           onKeyDown={(e) => {
             if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
             const i = TABS.indexOf(tab) + (e.key === "ArrowRight" ? 1 : -1);
@@ -109,7 +109,7 @@ export function MovesTable({ detail, q, prevQ }: { detail: FundQuarterDetail | u
                 setExpanded(false);
               }}
               className={cx(
-                "press inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3 text-[13px] font-medium",
+                "press flex min-w-0 flex-col items-center justify-center gap-1 rounded-[12px] border px-1 py-2 text-[13px] font-medium sm:h-9 sm:shrink-0 sm:flex-row sm:gap-2 sm:rounded-full sm:px-3 sm:py-0",
                 t === tab ? "border-border-strong bg-surface-2 text-text" : "border-transparent text-muted hover:text-text",
               )}
             >
@@ -200,8 +200,8 @@ export function MovesTable({ detail, q, prevQ }: { detail: FundQuarterDetail | u
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 text-[12px] text-muted">
                   <span>
                     {total > list.length
-                      ? <>The {list.length} largest by dollar change, of {total.toLocaleString("en-US")} in total.</>
-                      : <>Showing {shown.length} of {list.length}.</>}
+                      ? <>The <span className="num">{list.length}</span> largest by dollar change, of <span className="num">{total.toLocaleString("en-US")}</span> in total.</>
+                      : <>Showing <span className="num">{shown.length}</span> of <span className="num">{list.length}</span>.</>}
                   </span>
                   {rows.length > PREVIEW && (
                     <button type="button" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}
@@ -221,7 +221,9 @@ export function MovesTable({ detail, q, prevQ }: { detail: FundQuarterDetail | u
   return (
     <section aria-labelledby="moves" className="mb-20">
       <SectionHeading id="moves" title={`Moves in ${quarterLabel(q)}`} sub={sub} />
-      {body}
+      <div aria-busy={stale || undefined} className={cx("transition-opacity duration-200 ease-[var(--ease-out)]", stale && "opacity-50")}>
+        {body}
+      </div>
     </section>
   );
 }

@@ -24,7 +24,7 @@ export function HoldingsMap({ fund, q, name }: { fund: Fund | undefined; q: stri
       <SectionHeading
         id="holdings-map"
         title="What they own"
-        sub={<>Top 30 positions. Tile size is the share of the stock portfolio; colour is what changed that quarter.</>}
+        sub={<>Up to the 30 largest positions. Tile size is the share of the stock portfolio; colour is what changed that quarter.</>}
         right={<TreemapLegend />}
       />
       <div className="rounded-[14px] border border-border bg-surface p-2">

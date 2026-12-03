@@ -23,6 +23,12 @@ export function kDollars(v: number): string {
   if (Math.abs(v) >= 1e3) return `$${(v / 1e3).toFixed(v >= 1e5 ? 0 : 1).replace(/\.0$/, "")}K`;
   return `$${Math.round(v)}`;
 }
+/** Time-axis label: the year at January ticks only, so half-year ticks never print the same year twice. */
+export function yearTick(v: number): string {
+  const d = new Date(v);
+  return d.getMonth() === 0 && d.getDate() === 1 ? String(d.getFullYear()) : "";
+}
+
 /** "×2.85" */
 export function multiple(v: number): string {
   return `×${v.toFixed(2)}`;

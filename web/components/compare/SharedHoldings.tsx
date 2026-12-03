@@ -63,7 +63,9 @@ export function SharedHoldings({ sides, cmp }: { sides: Side[]; cmp: Comparison 
 
       <div className="space-y-2">
         {sides.map((s, i) => (
-          <OnlyIn key={s.slug} side={s} i={i} rows={cmp.only[i]} />
+          <OnlyIn key={s.slug} side={s} i={i} rows={cmp.only[i]} total={Math.max(0, s.n - cmp.shared.filter((r) => r.w[i] > 0).length)}
+            sharedWeight={cmp.shared.reduce((t, r) => t + r.w[i], 0)}
+          />
         ))}
       </div>
     </div>
@@ -96,10 +98,12 @@ function SharedRow({ r, sides, max, cols, three }: { r: Row; sides: Side[]; max:
 
 const ONLY_FIRST = 15;
 
-function OnlyIn({ side, i, rows }: { side: Side; i: number; rows: Row[] }) {
+function OnlyIn({ side, i, rows, total, sharedWeight }: { side: Side; i: number; rows: Row[]; total: number; sharedWeight: number }) {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
-  const weight = rows.reduce((t, r) => t + r.w[i], 0);
+  // weights are shares of the whole stock portfolio, so "only here" = everything not shared (covers unlisted small positions too)
+  const listedOnly = rows.reduce((t, r) => t + r.w[i], 0);
+  const weight = side.n > side.listed ? Math.max(listedOnly, 1 - sharedWeight) : listedOnly;
   const shown = all ? rows : rows.slice(0, ONLY_FIRST);
   const max = Math.max(0.0001, ...rows.map((r) => r.w[i]));
   const id = `only-${side.slug}`;
@@ -116,8 +120,8 @@ function OnlyIn({ side, i, rows }: { side: Side; i: number; rows: Row[] }) {
         <Swatch i={i} />
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-text">Only in {side.name}</span>
         <span className="num shrink-0 text-[13px] text-muted">
-          {count(rows.length)} <span className="hidden sm:inline">position{rows.length === 1 ? "" : "s"}</span> · {pct(weight)}
-          <span className="hidden sm:inline"> of portfolio</span>
+          {count(total)} <span className="sr-only sm:not-sr-only">position{total === 1 ? "" : "s"}</span> · {pct(weight)}
+          <span className="sr-only sm:not-sr-only"> of portfolio</span>
         </span>
         {rows.length > 0 && (
           <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" className={cx("shrink-0 text-muted transition-transform duration-200 ease-[var(--ease-out)]", open && "rotate-180")}>
@@ -136,6 +140,12 @@ function OnlyIn({ side, i, rows }: { side: Side; i: number; rows: Row[] }) {
               </li>
             ))}
           </ul>
+          {side.n > side.listed && (all || rows.length <= ONLY_FIRST) && (
+            <p className="border-t border-border px-5 py-3 text-[12px] text-muted sm:px-6">
+              The rest of its <span className="num">{count(side.n)}</span> positions are smaller than these; only its{" "}
+              <span className="num">{side.listed}</span> largest are listed.
+            </p>
+          )}
           {rows.length > ONLY_FIRST && (
             <div className="border-t border-border px-5 py-3 sm:px-6">
               <button

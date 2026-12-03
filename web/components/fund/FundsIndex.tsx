@@ -84,7 +84,7 @@ export default function FundsIndex({ cards }: { cards: FundCard[] }) {
         </div>
       </div>
 
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((f) => (
           <li key={f.slug}>
             <Link href={`/fund/${f.slug}/`} className="block h-full rounded-[14px]">
@@ -112,8 +112,8 @@ export default function FundsIndex({ cards }: { cards: FundCard[] }) {
                 </div>
 
                 <div className="mt-5 flex min-w-0 flex-wrap gap-1.5" aria-label="Largest holdings">
-                  {f.top.map(([label, ticker]) => (
-                    <span key={label} className={cx("inline-flex h-6 max-w-full items-center truncate rounded-md bg-surface-2 px-2 text-[12px] text-text", ticker && "num font-medium")}>
+                  {f.top.map(([label, ticker], i) => (
+                    <span key={i} className={cx("inline-flex h-6 max-w-full items-center truncate rounded-md bg-surface-2 px-2 text-[12px] text-text", ticker && "num font-medium")}>
                       {label}
                     </span>
                   ))}

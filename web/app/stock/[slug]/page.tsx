@@ -41,7 +41,20 @@ export default async function StockPage({ params }: Props) {
   // Only the funds that ever held this stock travel to the client (not all of funds.json).
   const held = new Set(Object.values(file.holders).flatMap((rows) => rows.map((r) => r.f)));
   const funds: Record<string, FundRef> = {};
-  for (const f of getFunds()) if (held.has(f.slug)) funds[f.slug] = { name: f.name, style: f.style, initials: f.initials };
+  const index = getFunds();
+  for (const f of index) if (held.has(f.slug)) funds[f.slug] = { name: f.name, style: f.style, initials: f.initials };
+
+  // When the holders' 13F filings for each quarter were filed (earliest, latest), for the DataNote.
+  const bySlug = new Map(index.map((f) => [f.slug, f]));
+  const filed: Record<string, [string, string]> = {};
+  for (const [q, rows] of Object.entries(file.holders)) {
+    const dates = rows
+      .filter((r) => r.c !== "EXIT")
+      .map((r) => bySlug.get(r.f)?.q[q]?.f)
+      .filter((d): d is string => !!d)
+      .sort();
+    if (dates.length) filed[q] = [dates[0], dates[dates.length - 1]];
+  }
 
   const ticker = file.t || null;
   const classification = [file.sector, file.industry].filter(Boolean).join(" · ");
@@ -69,7 +82,7 @@ export default async function StockPage({ params }: Props) {
         }
         right={<StarButton kind="stocks" id={file.slug} label={ticker ?? file.n} />}
       />
-      <StockView slug={file.slug} ticker={ticker} name={file.n} funds={funds} />
+      <StockView slug={file.slug} ticker={ticker} name={file.n} funds={funds} filed={filed} />
     </div>
   );
 }

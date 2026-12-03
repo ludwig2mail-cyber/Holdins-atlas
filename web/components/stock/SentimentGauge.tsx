@@ -21,7 +21,7 @@ export default function SentimentGauge({ score, tone, label }: { score: number; 
             radius: "160%",
             center: ["50%", "92%"],
             pointer: { show: false },
-            progress: { show: true, roundCap: true, width: 12, itemStyle: { color: { buy: c.buy, sell: c.sell, hold: c.muted }[tone] } },
+            progress: { show: true, roundCap: true, width: 12, itemStyle: { color: { buy: c.buy, sell: c.sell, hold: c.hold || c.muted }[tone] } },
             axisLine: { roundCap: true, lineStyle: { width: 12, color: [[1, c.surface3]] } },
             axisTick: { show: false },
             splitLine: { show: false },

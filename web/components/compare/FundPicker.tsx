@@ -81,7 +81,14 @@ export function FundPicker({ funds, value, slot, taken, onPick, onRemove, placeh
   }, [active, open, listId]);
 
   return (
-    <div ref={root} className="relative min-w-0 flex-1 sm:max-w-[320px]">
+    <div
+      ref={root}
+      className="relative min-w-0 flex-1 md:max-w-[320px]"
+      onBlur={(e) => {
+        // Tab (or any focus move) out of the picker closes it, so a stale popover never lingers
+        if (open && !root.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
       <div className="flex items-stretch">
         <button
           ref={button}
@@ -135,7 +142,7 @@ export function FundPicker({ funds, value, slot, taken, onPick, onRemove, placeh
             animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: reduced ? 0.12 : 0.16, ease: [0.23, 1, 0.32, 1] } }}
             exit={{ opacity: 0, transition: { duration: 0.1, ease: "easeOut" } }}
             style={{ transformOrigin: "top left" }}
-            className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 min-w-[260px] overflow-hidden rounded-[14px] border border-border-strong bg-surface-2 shadow-[var(--shadow-lift)]"
+            className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 overflow-hidden rounded-[14px] border border-border-strong bg-surface-2 shadow-[var(--shadow-lift)]"
           >
             <div className="border-b border-border p-2">
               <input
@@ -157,7 +164,14 @@ export function FundPicker({ funds, value, slot, taken, onPick, onRemove, placeh
                 className="h-10 w-full rounded-[10px] bg-surface px-3 text-[16px] text-text placeholder:text-muted focus:outline-none sm:text-[14px]"
               />
             </div>
-            <ul id={listId} role="listbox" aria-label="Funds" className="max-h-[300px] overflow-y-auto py-1">
+            <ul
+              id={listId}
+              role="listbox"
+              aria-label="Funds"
+              // keep focus in the search box while clicking an option, so blur doesn't close the menu first
+              onMouseDown={(e) => e.preventDefault()}
+              className="max-h-[300px] overflow-y-auto py-1"
+            >
               {list.length === 0 && <li className="px-4 py-6 text-center text-[13px] text-muted">No fund matches &ldquo;{query}&rdquo;</li>}
               {list.map((f, i) => {
                 const off = taken.includes(f.slug);

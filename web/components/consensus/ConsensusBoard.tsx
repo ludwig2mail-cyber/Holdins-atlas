@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/lib/data";
 import { confettiOnce } from "@/lib/delight";
 import { date, money, quarterLabel } from "@/lib/format";
-import { useQuarter } from "@/lib/state";
+import { useQuarter, useReducedMotion } from "@/lib/state";
 import type { FundIndexEntry, QuarterFile } from "@/lib/types";
 import TimeMachine from "../TimeMachine";
 import { Card, DataNote, EmptyState, SectionHeading, Skeleton, Term, cx } from "../ui";
@@ -67,18 +67,23 @@ export default function ConsensusBoard() {
     if (opening && r.buyers >= BIG) confettiOnce(CONFETTI, at);
   };
 
+  // a bubble without a stock page opens (and scrolls to) its table row; n re-triggers the scroll on repeat clicks
+  const reduced = useReducedMotion();
+  const [reveal, setReveal] = useState<{ k: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!reveal) return;
+    const el = [...document.querySelectorAll<HTMLElement>(`[data-cons-key="${CSS.escape(reveal.k)}"]`)].find((x) => x.offsetParent !== null);
+    (el ?? document.getElementById("cons-table"))?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+  }, [reveal, reduced]);
+
   const onPick = (r: Derived, at: Origin) => {
     if (r.buyers >= BIG) confettiOnce(CONFETTI, at);
     if (r.s) {
       router.push(`/stock/${r.s}/`);
       return;
     }
-    // no stock page yet: open its row in the table instead
     setOpen((m) => new Map(m).set(r.k, true));
-    requestAnimationFrame(() => {
-      const el = [...document.querySelectorAll<HTMLElement>(`[data-cons-key="${CSS.escape(r.k)}"]`)].find((x) => x.offsetParent !== null);
-      (el ?? document.getElementById("cons-table"))?.scrollIntoView({ block: "center", behavior: "smooth" });
-    });
+    setReveal((p) => ({ k: r.k, n: (p?.n ?? 0) + 1 }));
   };
 
   const [showNet, setShowNet] = useState(false);
@@ -101,7 +106,7 @@ export default function ConsensusBoard() {
         <SectionHeading
           id="cons-chart"
           title={`Where the funds agreed in ${quarterLabel(quarter)}`}
-          sub={qf ? <Lead rows={rows} filtered={filtered} /> : <Skeleton className="h-4 w-72" />}
+          sub={qf ? <Lead rows={rows} filtered={filtered} newOnly={filters.newOnly} /> : <Skeleton className="h-4 w-72" />}
           right={qf && rows.length > 0 ? (
             <div className="num text-[13px] text-muted">
               <span className="text-text">{rows.length}</span> stock{rows.length === 1 ? "" : "s"}
@@ -147,7 +152,7 @@ export default function ConsensusBoard() {
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-[12px] text-muted">
             <span className="hidden sm:inline">Hover for details · click a bubble to open the stock</span>
-            <span className="sm:hidden">Tap a bubble for details</span>
+            <span className="sm:hidden">Tap a bubble for details, tap again to open it</span>
             <span>Funds buying →</span>
           </div>
         </Card>
@@ -182,7 +187,7 @@ export default function ConsensusBoard() {
             </EmptyState>
           )
         ) : (
-          <ConsensusTable rows={rows} funds={funds} open={open} onToggle={toggleRow} />
+          <ConsensusTable rows={rows} funds={funds} open={open} onToggle={toggleRow} reveal={reveal?.k ?? null} />
         )}
       </section>
 
@@ -220,7 +225,7 @@ export default function ConsensusBoard() {
       <footer className="space-y-2 border-t border-border pt-6">
         <DataNote
           quarter={quarter}
-          extra={qf ? <>{qf.filed} of {meta.fundsTracked} funds filed · <Term term="filing deadline">deadline</Term> {date(qf.deadline)}</> : undefined}
+          extra={qf ? <><span className="num">{qf.filed}</span> of <span className="num">{meta.fundsTracked}</span> funds filed · <Term term="filing deadline">deadline</Term> {date(qf.deadline)}</> : undefined}
         />
         <p className="text-[12px] text-muted">
           A buy = new position or added shares vs the previous quarter (split-adjusted). <Term term="options">Options</Term> excluded.
@@ -232,20 +237,22 @@ export default function ConsensusBoard() {
   );
 }
 
-function Lead({ rows, filtered }: { rows: Derived[]; filtered: boolean }) {
+function Lead({ rows, filtered, newOnly }: { rows: Derived[]; filtered: boolean; newOnly: boolean }) {
   if (!rows.length) return <>No stock cleared the filters this quarter.</>;
   const n = rows[0].buyers;
   const tied = rows.filter((r) => r.buyers === n);
   const who = filtered ? "of the selected funds" : "tracked funds";
+  const verb = newOnly ? "opened new positions in" : "bought";
   const name = (r: Derived) => (r.t ? `${r.n} (${r.t})` : r.n);
+  const N = <span className="num">{n}</span>;
   if (tied.length === 1) {
-    return <>{n} {who} bought <span className="text-text">{name(tied[0])}</span>, adding {money(tied[0].added)}: the broadest agreement of the quarter.</>;
+    return <>{N} {who} {verb} <span className="text-text">{name(tied[0])}</span>, adding <span className="num">{money(tied[0].added)}</span>: the broadest agreement of the quarter.</>;
   }
   if (tied.length <= 3) {
     const names = tied.map(name);
-    return <>{n} {who} each bought <span className="text-text">{names.slice(0, -1).join(", ")} and {names[names.length - 1]}</span>: the broadest agreement of the quarter.</>;
+    return <>{N} {who} each {verb} <span className="text-text">{names.slice(0, -1).join(", ")} and {names[names.length - 1]}</span>: the broadest agreement of the quarter.</>;
   }
-  return <>{tied.length} stocks were each bought by {n} {who}, led by <span className="text-text">{name(tied[0])}</span> ({money(tied[0].added)} added).</>;
+  return <><span className="num">{tied.length}</span> stocks were each {newOnly ? "opened as a new position by" : "bought by"} {N} {who}, led by <span className="text-text">{name(tied[0])}</span> (<span className="num">{money(tied[0].added)}</span> added).</>;
 }
 
 function chartLabel(rows: Derived[], q: string): string {

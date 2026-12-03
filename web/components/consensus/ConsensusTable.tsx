@@ -32,12 +32,14 @@ function sortVal(r: Derived, k: SortKey): number | string {
 
 export type Origin = { x: number; y: number } | undefined;
 
-export function ConsensusTable({ rows, funds, open, onToggle }: {
+export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
   rows: Derived[];
   funds: Map<string, FundInfo>;
   /** keys of expanded rows; the boolean records whether the opening should animate (false for keyboard) */
   open: Map<string, boolean>;
   onToggle: (r: Derived, animate: boolean, at: Origin) => void;
+  /** key of a row that must be on screen (picked from the chart), even if it sits past "show more" */
+  reveal?: string | null;
 }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "rank", dir: 1 });
   const [limit, setLimit] = useState(PAGE);
@@ -48,7 +50,9 @@ export function ConsensusTable({ rows, funds, open, onToggle }: {
         const x = sortVal(a, sort.key), y = sortVal(b, sort.key);
         return ((x < y ? -1 : x > y ? 1 : 0) * sort.dir) || a.rank - b.rank;
       });
-  const shown = sorted.slice(0, limit);
+  const need = reveal ? sorted.findIndex((r) => r.k === reveal) + 1 : 0;
+  const lim = Math.max(limit, need);
+  const shown = sorted.slice(0, lim);
   const maxDots = Math.max(1, ...rows.map((r) => r.buyers));
 
   const onSort = (key: SortKey) =>
@@ -82,7 +86,7 @@ export function ConsensusTable({ rows, funds, open, onToggle }: {
         {shown.map((r) => {
           const isOpen = open.has(r.k);
           return (
-            <li key={r.k} className="rounded-[14px] border border-border bg-surface">
+            <li key={r.k} data-cons-key={r.k} className="scroll-mt-24 rounded-[14px] border border-border bg-surface">
               <div className="p-4">
                 <div className="flex items-baseline gap-3">
                   <span className="num w-6 shrink-0 text-[13px] text-muted">{r.rank}</span>
@@ -103,7 +107,13 @@ export function ConsensusTable({ rows, funds, open, onToggle }: {
                     <dd className="num mt-1 text-[15px] text-text">{r.holders}</dd>
                   </div>
                 </dl>
-                <div className="mt-3 pl-9"><Dots r={r} max={maxDots} /></div>
+                <div className="mt-3 pl-9">
+                  <Dots r={r} max={maxDots} />
+                  <div className="num mt-1.5 text-[12px] text-muted">
+                    {r.newBuyers > 0 && <>✦ {r.newBuyers} new · </>}
+                    ▲ {r.buyers - r.newBuyers} added · {r.sellers} seller{r.sellers === 1 ? "" : "s"}
+                  </div>
+                </div>
                 <button type="button" onClick={toggle(r)} aria-expanded={isOpen} aria-controls={`cons-m-${r.k}`}
                   className="press mt-4 ml-9 inline-flex h-9 items-center gap-2 rounded-full border border-border px-3 text-[13px] font-medium text-text hover:border-border-strong">
                   {isOpen ? "Hide funds" : `Show ${r.buyers} fund${r.buyers === 1 ? "" : "s"}`}
@@ -155,7 +165,7 @@ export function ConsensusTable({ rows, funds, open, onToggle }: {
             const isOpen = open.has(r.k);
             return (
               <tbody key={r.k} className="border-b border-border last:border-b-0">
-                <tr className={cx("cursor-pointer transition-colors duration-150 hover:bg-surface-2", isOpen && "bg-surface-2")}
+                <tr data-cons-key={r.k} className={cx("cursor-pointer transition-colors duration-150 hover:bg-surface-2", isOpen && "bg-surface-2")}
                   onClick={(e) => {
                     if ((e.target as HTMLElement).closest("a,button")) return;
                     toggle(r)(e);
@@ -202,11 +212,11 @@ export function ConsensusTable({ rows, funds, open, onToggle }: {
         </table>
       </div>
 
-      {sorted.length > limit && (
+      {sorted.length > lim && (
         <div className="mt-4 flex justify-center">
-          <button type="button" onClick={() => setLimit((l) => l + PAGE)}
+          <button type="button" onClick={() => setLimit(lim + PAGE)}
             className="press h-10 rounded-full border border-border px-5 text-[13px] font-medium text-text hover:border-border-strong">
-            Show {Math.min(PAGE, sorted.length - limit)} more <span className="text-muted">· {sorted.length - limit} left</span>
+            Show <span className="num">{Math.min(PAGE, sorted.length - lim)}</span> more <span className="text-muted">· <span className="num">{sorted.length - lim}</span> left</span>
           </button>
         </div>
       )}

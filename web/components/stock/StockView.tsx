@@ -14,7 +14,11 @@ const PriceChart = dynamic(() => import("./PriceChart"), { ssr: false, loading: 
 const OwnershipChart = dynamic(() => import("./OwnershipChart"), { ssr: false, loading: () => <Skeleton className="h-[220px]" /> });
 const SentimentGauge = dynamic(() => import("./SentimentGauge"), { ssr: false, loading: () => <Skeleton className="mx-auto h-[132px] w-[220px]" /> });
 
-export default function StockView({ slug, ticker, name, funds }: { slug: string; ticker: string | null; name: string; funds: Record<string, FundRef> }) {
+export default function StockView({ slug, ticker, name, funds, filed }: {
+  slug: string; ticker: string | null; name: string; funds: Record<string, FundRef>;
+  /** earliest and latest filing date of the funds holding it, per quarter */
+  filed: Record<string, [string, string]>;
+}) {
   const { quarter, meta } = useQuarter();
   const { data, error } = useData<StockFile>(`stock/${slug}.json`);
   const label = ticker ?? name;
@@ -26,8 +30,21 @@ export default function StockView({ slug, ticker, name, funds }: { slug: string;
   }, [data, quarter]);
 
   const info = meta.quarterInfo[quarter];
+  const range = filed[quarter];
   const note = (
-    <DataNote quarter={quarter} extra={info ? <>{info.filed} tracked funds filed · <Term term="filing deadline">filing deadline</Term> {date(info.deadline)}</> : undefined} />
+    <DataNote
+      quarter={quarter}
+      extra={
+        <>
+          {range ? (
+            <>holders filed {range[0] === range[1] ? date(range[0]) : <>{date(range[0])} to {date(range[1])}</>}</>
+          ) : (
+            "no tracked holder filed"
+          )}
+          {info ? <> · <Term term="filing deadline">filing deadline</Term> {date(info.deadline)}</> : null}
+        </>
+      }
+    />
   );
 
   if (error && !data) {
@@ -101,7 +118,7 @@ function QuarterStats({ loading, row, prev, quarter, filed }: { loading: boolean
     {
       label: "Funds holding",
       value: row ? row.holders : 0,
-      sub: filed ? <>of {filed} tracked funds that filed</> : "tracked funds",
+      sub: filed ? <>of <span className="num">{filed}</span> tracked funds that filed</> : "tracked funds",
     },
     { label: "Shares held", value: row ? count(row.shares) : "—", sub: "by all tracked funds" },
     { label: "Total value", value: row ? money(row.value) : "—", sub: `at the end of ${quarterLabel(quarter)}` },
@@ -114,7 +131,7 @@ function QuarterStats({ loading, row, prev, quarter, filed }: { loading: boolean
         ) : (
           <span className={cx(d > 0 && "text-buy", d < 0 && "text-sell")}>
             <span aria-hidden className="mr-1 text-[9px]">{d > 0 ? "▲" : d < 0 ? "▼" : "•"}</span>
-            {d === 0 ? "Same as" : d > 0 ? `${d} more than` : `${-d} fewer than`} {quarterLabel(prev!.q)}
+            {d === 0 ? "Same as" : <><span className="num">{Math.abs(d)}</span> {d > 0 ? "more" : "fewer"} than</>} {quarterLabel(prev!.q)}
           </span>
         ),
     },

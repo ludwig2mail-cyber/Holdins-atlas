@@ -1,6 +1,7 @@
 "use client";
 // Grouped horizontal bars: one bar per picked fund in each sector, with a thin S&P 500 tick.
 // Series ids are the slot numbers, so changing the quarter or a fund morphs the bars.
+// The parent remounts this chart when the number of funds changes (merge mode keeps old series).
 import { pct } from "@/lib/format";
 import EChart, { axisStyle, tipRow, tipTitle } from "../charts/EChart";
 
@@ -17,7 +18,7 @@ export default function SectorBars({ names, funds, labels, spx, height }: {
   return (
     <EChart
       ariaLabel={`Sector weights compared: ${names
-        .map((n) => `${n}: ${funds.map((f, i) => `${labels[i]} ${pct(f[n] ?? 0)}`).join(", ")}${spx ? `, S&P 500 ${pct(spx[n] ?? 0)}` : ""}`)
+        .map((n) => `${n}: ${funds.map((f, i) => `${labels[i]} ${pct(f[n] ?? 0)}`).join(", ")}${spx && spx[n] != null ? `, S&P 500 ${pct(spx[n])}` : ""}`)
         .join("; ")}`}
       style={{ height }}
       className="w-full"
@@ -44,8 +45,6 @@ export default function SectorBars({ names, funds, labels, spx, height }: {
             : { show: false },
           data: names.map((n) => f[n] ?? 0),
         }));
-        // remove slots that are no longer picked so a dropped third fund disappears cleanly
-        for (let i = funds.length; i < 3; i++) series.push({ id: `f${i}`, type: "bar", data: [] });
         series.push(
           spx
             ? {
@@ -56,7 +55,8 @@ export default function SectorBars({ names, funds, labels, spx, height }: {
                 symbolSize: [2, funds.length * (barW + 3) + 6],
                 itemStyle: { color: c.text, opacity: 0.75 },
                 z: 5,
-                data: names.map((n) => [spx[n] ?? 0, n]),
+                // no tick where the index has no weight on record (e.g. "Unclassified")
+                data: names.filter((n) => spx[n] != null).map((n) => [spx[n], n]),
               }
             : { id: "spx", type: "scatter", data: [] },
         );

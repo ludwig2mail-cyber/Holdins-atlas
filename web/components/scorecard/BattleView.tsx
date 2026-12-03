@@ -45,8 +45,9 @@ function Result({ mu, sides }: { mu: Matchup; sides: Side[] }) {
         <div className="flex min-w-0 items-center gap-4">
           <FundAvatar initials={win.initials ?? ""} size={48} />
           <div className="min-w-0">
-            <div className="text-[12px] font-medium uppercase tracking-[0.06em]" style={{ color: win.color }}>
-              <span aria-hidden className="mr-1">✦</span>Winner
+            <div className="flex items-center gap-2 text-[12px] font-medium uppercase tracking-[0.06em] text-muted">
+              <span aria-hidden className="h-[3px] w-3.5 rounded-full" style={{ background: win.color }} />
+              <span aria-hidden>✦</span>Winner
             </div>
             <div className="mt-1 truncate text-[24px] font-semibold tracking-[-0.02em] text-text sm:text-[28px]">{win.name}</div>
           </div>
@@ -60,9 +61,9 @@ function Result({ mu, sides }: { mu: Matchup; sides: Side[] }) {
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-3 gap-px overflow-hidden rounded-[12px] border border-border bg-border">
+      <div className="mt-6 grid gap-px overflow-hidden rounded-[12px] border border-border bg-border sm:grid-cols-3">
         {sides.map((s) => (
-          <div key={s.key} className={cx("min-w-0 px-3 py-4 sm:px-5", s === win ? "bg-surface-2" : "bg-surface")}>
+          <div key={s.key} className={cx("min-w-0 px-4 py-4 sm:px-5", s === win ? "bg-surface-2" : "bg-surface")}>
             <div className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
               <span aria-hidden className={cx("h-[3px] w-3 shrink-0 rounded-full", s.key === "spy" && "opacity-70")} style={{ background: s.color }} />
               <span className="truncate">{s.name}</span>
@@ -71,7 +72,7 @@ function Result({ mu, sides }: { mu: Matchup; sides: Side[] }) {
             <dl className="mt-2 space-y-0.5 text-[12px] text-muted">
               <div className="flex justify-between gap-2"><dt>Multiple</dt><dd className="num text-text">{multiple(s.final)}</dd></div>
               <div className="flex justify-between gap-2"><dt>CAGR</dt><dd className="num text-text">{pct(s.cagr)}</dd></div>
-              <div className="hidden justify-between gap-2 sm:flex"><dt>Max drawdown</dt><dd className="num text-text">{pct(s.mdd)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Max drawdown</dt><dd className="num text-text">{pct(s.mdd)}</dd></div>
             </dl>
           </div>
         ))}
@@ -128,8 +129,8 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
     reset();
   };
 
-  const { data: fa } = useData<Fund>(a ? `fund/${a}.json` : null);
-  const { data: fb } = useData<Fund>(b ? `fund/${b}.json` : null);
+  const { data: fa, error: ea } = useData<Fund>(a ? `fund/${a}.json` : null);
+  const { data: fb, error: eb } = useData<Fund>(b ? `fund/${b}.json` : null);
   const ready = fa?.slug === a && fb?.slug === b;
   const ca = ready ? curveOf(fa, method) : null;
   const cb = ready ? curveOf(fb, method) : null;
@@ -147,6 +148,12 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
     : null;
   const winner = sides ? (sides[0].final >= sides[1].final ? sides[0] : sides[1]) : null;
   const racing = run > 0 && !done;
+  const failed = !ready && !!(ea || eb);
+
+  // Keep the last ready matchup on screen while the next pair loads, so the chart stays mounted and morphs.
+  const [shown, setShown] = useState<{ mu: Matchup; names: [string, string] } | null>(null);
+  if (mu && ra && rb && shown?.mu !== mu) setShown({ mu, names: [ra.name, rb.name] });
+  const stale = !mu;
 
   if (rows.length < 2) {
     return <EmptyState title="Not enough funds to race">At least two funds need a copycat history before a battle can start.</EmptyState>;
@@ -167,24 +174,30 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
               Random matchup
             </button>
           </div>
+          {/* aria-disabled (not disabled) so keyboard focus is not dropped when the race starts */}
           <button
             type="button"
             onClick={() => {
+              if (!mu || racing) return;
               setDone(false);
               setRun((r) => r + 1);
             }}
-            disabled={!mu || racing}
-            className="press inline-flex h-10 items-center rounded-full bg-accent px-5 text-[14px] font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            aria-disabled={!mu || racing}
+            className="press inline-flex h-10 items-center rounded-full bg-accent px-5 text-[14px] font-medium text-white hover:brightness-110 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           >
             {racing ? "Racing…" : run > 0 ? "Race again" : "Start race"}
           </button>
         </div>
 
         <div className="mt-8">
-          {mu && ra && rb ? (
-            <RaceChart mu={mu} names={[ra.name, rb.name]} run={run} onDone={() => setDone(true)} />
-          ) : ready ? (
+          {failed ? (
+            <EmptyState title="Couldn't load this matchup">The weekly copycat curves did not load. Try again in a moment.</EmptyState>
+          ) : ready && !mu ? (
             <EmptyState title="No copycat history for this pair">One of these funds has no {METHOD_LABEL[method].toLowerCase()} curve yet. Try another matchup.</EmptyState>
+          ) : shown ? (
+            <div aria-busy={stale} className={cx("transition-opacity duration-200 ease-[var(--ease-out)]", stale && "opacity-50")}>
+              <RaceChart mu={shown.mu} names={shown.names} run={stale ? 0 : run} onDone={() => setDone(true)} />
+            </div>
           ) : (
             <Skeleton className="mt-[50px] h-[300px] w-full sm:h-[380px]" />
           )}

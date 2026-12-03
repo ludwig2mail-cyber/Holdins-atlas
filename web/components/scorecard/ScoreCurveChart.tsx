@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { date } from "@/lib/format";
 import EChart, { axisStyle, tipRow, tipTitle } from "../charts/EChart";
-import { START_CASH, dollars, kDollars, niceRange, spreadLabels, type Curve } from "./util";
+import { START_CASH, dollars, kDollars, niceRange, spreadLabels, yearTick, type Curve } from "./util";
 
 const GRID = { left: 52, right: 76, top: 16, bottom: 28 };
 
@@ -68,7 +68,7 @@ export default function ScoreCurveChart({ curve, name, methodKey }: { curve: Cur
               type: "time",
               ...axisStyle(c),
               splitLine: { show: false },
-              axisLabel: { ...axisStyle(c).axisLabel, formatter: "{yyyy}", hideOverlap: true },
+              axisLabel: { ...axisStyle(c).axisLabel, formatter: yearTick, hideOverlap: true },
             },
             yAxis: {
               type: "value",

@@ -7,7 +7,7 @@ import { date } from "@/lib/format";
 import { useReducedMotion } from "@/lib/state";
 import EChart, { axisStyle, tipRow, tipTitle } from "../charts/EChart";
 import { Label } from "../ui";
-import { START_CASH, dollars, kDollars, niceRange, revealUntil, spreadLabels, type Matchup } from "./util";
+import { START_CASH, dollars, kDollars, niceRange, revealUntil, spreadLabels, yearTick, type Matchup } from "./util";
 
 const GRID = { left: 52, right: 92, top: 16, bottom: 28 };
 const DURATION = 6000;
@@ -33,7 +33,8 @@ export default function RaceChart({ mu, names, run, onDone }: { mu: Matchup; nam
 
   /** series data + label offsets at the current cursor */
   const frame = () => {
-    const t = cursor.current;
+    // On the starting line (or right after the matchup changed, before the effect below resets the cursor) show the start only.
+    const t = run === 0 ? t0 : Math.min(Math.max(cursor.current, t0), t1);
     const a = scale(revealUntil(mu.a, t));
     const b = scale(revealUntil(mu.b, t));
     const s = scale(revealUntil(mu.spy, t));
@@ -130,7 +131,7 @@ export default function RaceChart({ mu, names, run, onDone }: { mu: Matchup; nam
                 max: t1,
                 ...axisStyle(c),
                 splitLine: { show: false },
-                axisLabel: { ...axisStyle(c).axisLabel, formatter: "{yyyy}", hideOverlap: true },
+                axisLabel: { ...axisStyle(c).axisLabel, formatter: yearTick, hideOverlap: true },
               },
               yAxis: { type: "value", min, max, interval: step, ...axisStyle(c), axisLabel: { ...axisStyle(c).axisLabel, formatter: (x: number) => kDollars(x) } },
               series: [

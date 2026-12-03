@@ -71,7 +71,9 @@ export default function PriceChart({ prices, ownership, quarter, label }: {
             const line = arr.find((x) => x.seriesId === "price");
             const dot = arr.find((x) => x.seriesId === "owners");
             const row = line ? prices[line.dataIndex] : null;
-            const pt = dot ? points[dot.dataIndex] : null;
+            // axis tooltips pick the nearest dot however far away it is: only name the quarter on its own week
+            const near = dot ? points[dot.dataIndex] : null;
+            const pt = near && (!row || near.d === row[0]) ? near : null;
             let html = row ? tipTitle(date(row[0])) + tipRow(c.accent, "Adjusted close", usd(row[1]), true) : "";
             if (pt) html += tipRow(null, `${quarterLabel(pt.q)} · ${pt.h} fund${pt.h === 1 ? "" : "s"}`, "");
             return html;

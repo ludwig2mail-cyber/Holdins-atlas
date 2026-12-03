@@ -25,9 +25,19 @@ export function figure(m: QuarterMove): { value: string; label: string } {
   }
 }
 
+/** Portfolio weight that never reads "0%" for a position that still exists (weights are rounded to 4 decimals). */
+export function weight(w: number): string {
+  return w < 0.0005 ? "<0.1%" : pct(w);
+}
+
 /** "now 3.4% of portfolio" / "was 31.5% of portfolio" */
 export function weightLine(m: QuarterMove): string {
-  return m.c === "EXIT" ? `was ${pct(m.wb)} of portfolio` : `now ${pct(m.wa)} of portfolio`;
+  return m.c === "EXIT" ? `was ${weight(m.wb)} of portfolio` : `now ${weight(m.wa)} of portfolio`;
+}
+
+/** The pipeline's one-liner rounds tiny weights to "0%"; say what is true instead (the position still exists). */
+export function moveText(m: QuarterMove): string {
+  return m.text.replace("now 0% of the portfolio", "now under 0.1% of the portfolio");
 }
 
 export const ACTION: Record<string, { word: string; glyph: string; tone: string }> = {

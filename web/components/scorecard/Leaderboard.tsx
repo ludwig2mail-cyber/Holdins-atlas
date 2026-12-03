@@ -46,7 +46,7 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
         <button
           type="button"
           onClick={() => clickSort(k)}
-          className={cx("press inline-flex items-center gap-1 rounded-md text-[12px] uppercase tracking-[0.06em] transition-colors", active ? "text-text" : "text-muted hover:text-text")}
+          className={cx("press inline-flex items-center gap-1 whitespace-nowrap rounded-md text-[12px] uppercase tracking-[0.06em] transition-colors", active ? "text-text" : "text-muted hover:text-text")}
         >
           {SORT_LABEL[k]}
           <span aria-hidden className={cx("w-2 text-[9px]", !active && "opacity-0")}>{sort.desc ? "▼" : "▲"}</span>
@@ -61,35 +61,35 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
         <div>
           <h2 id="board" className="text-[17px] font-semibold tracking-[-0.01em] text-text">Leaderboard</h2>
           <p className="mt-1 text-[13px] text-muted">
-            <span className="num text-text">{beat}</span> of <span className="num">{rows.length}</span> copycats beat <Term term="SPY">SPY</Term> per year.
-            Select a fund to chart it.
+            <span className="num text-text">{beat}</span> of <span className="num">{rows.length}</span> copycats grew faster than{" "}
+            <Term term="SPY">SPY</Term> over their full history. Select a fund to chart it.
           </p>
         </div>
         <MethodToggle value={method} onChange={onMethod} />
       </div>
 
-      {/* mobile: sort picker + stacked cards */}
-      <div className="md:hidden">
+      {/* below lg: sort picker + stacked cards (every metric stays sortable on phones and tablets) */}
+      <div className="lg:hidden">
         <label htmlFor="sort-m" className="sr-only">Sort by</label>
         <div className="relative mb-3">
           <select
             id="sort-m"
-            value={`${sort.key}:${sort.desc ? "d" : "a"}`}
+            value={sort.key}
             onChange={(e) => {
-              const [k, d] = e.target.value.split(":");
-              setSort({ key: k as SortKey, desc: d === "d" });
+              const k = e.target.value as SortKey;
+              setSort({ key: k, desc: BEST_DESC[k] });
             }}
             className="h-10 w-full appearance-none rounded-[10px] border border-border bg-surface-2 pl-3 pr-9 text-[14px] text-text"
           >
             {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
-              <option key={k} value={`${k}:${BEST_DESC[k] ? "d" : "a"}`}>Sort: {SORT_LABEL[k]}</option>
+              <option key={k} value={k}>Sort: {SORT_LABEL[k]}{k === "vol" ? " (lowest first)" : ""}</option>
             ))}
           </select>
           <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted">
             <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
-        <ol className="space-y-2">
+        <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {sorted.map((r, i) => {
             const m = r[method];
             const on = r.slug === selected;
@@ -102,7 +102,7 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
                   className={cx("press block w-full rounded-[14px] border bg-surface p-4 text-left", on ? "border-accent/50" : "border-border")}
                 >
                   <div className="flex items-center gap-3">
-                    <span className="num w-5 shrink-0 text-[12px] text-faint" aria-hidden>{i + 1}</span>
+                    <span className="num w-5 shrink-0 text-[12px] text-muted"><span className="sr-only">Rank </span>{i + 1}</span>
                     <FundAvatar initials={r.initials} size={32} />
                     <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-text">{r.name}</span>
                     <span className="text-right">
@@ -110,8 +110,12 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
                       <span className="block text-[11px] text-muted">CAGR</span>
                     </span>
                   </div>
-                  <Excess v={excessOf(m)} max={maxEx} className="mt-3" />
-                  <dl className="mt-3 grid grid-cols-3 gap-2 text-[11px] text-muted">
+                  <div className="mt-3 flex items-center gap-3">
+                    <span className="shrink-0 text-[11px] text-muted">vs SPY</span>
+                    <Excess v={excessOf(m)} max={maxEx} className="min-w-0 flex-1" />
+                  </div>
+                  <dl className="mt-3 grid grid-cols-4 gap-2 text-[11px] text-muted">
+                    <div><dt>Total</dt><dd className="num mt-0.5 text-[13px] text-text">{totalPct(m?.total_return)}</dd></div>
                     <div><dt>Drawdown</dt><dd className="num mt-0.5 text-[13px] text-text">{pct(m?.max_drawdown)}</dd></div>
                     <div><dt>Volatility</dt><dd className="num mt-0.5 text-[13px] text-text">{pct(m?.volatility)}</dd></div>
                     <div><dt>Hit rate</dt><dd className="num mt-0.5 text-[13px] text-text">{pct(m?.hit_rate, 0)}</dd></div>
@@ -123,20 +127,20 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
         </ol>
       </div>
 
-      {/* md+: sortable table */}
-      <Card className="hidden overflow-hidden md:block">
+      {/* lg+: sortable table */}
+      <Card className="hidden overflow-hidden lg:block">
         <table className="w-full table-fixed border-collapse text-[14px]">
           <caption className="sr-only">Copycat results by fund, {method === "equal" ? "equal-weighted" : "value-weighted"}. Sorted by {SORT_LABEL[sort.key]}.</caption>
           <thead className="border-b border-border">
             <tr>
-              <th scope="col" className="w-[48px] px-3 py-3 text-left text-[12px] font-medium text-muted"><span className="sr-only">Rank</span><span aria-hidden>#</span></th>
+              <th scope="col" className="w-[44px] px-3 py-3 text-left text-[12px] font-medium text-muted"><span className="sr-only">Rank</span><span aria-hidden>#</span></th>
               <th scope="col" className="px-3 py-3 text-left text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Fund</th>
-              {th("cagr", "w-[96px]")}
-              {th("excess", "w-[200px] lg:w-[230px]")}
-              {th("total", "hidden w-[124px] lg:table-cell")}
-              {th("mdd", "w-[132px]")}
-              {th("vol", "hidden w-[112px] lg:table-cell")}
-              {th("hit", "w-[100px]")}
+              {th("cagr", "w-[88px]")}
+              {th("excess", "w-[176px] xl:w-[236px]")}
+              {th("total", "w-[128px]")}
+              {th("mdd", "w-[136px]")}
+              {th("vol", "w-[112px]")}
+              {th("hit", "w-[96px]")}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -149,7 +153,7 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
                   onClick={() => onSelect(r.slug)}
                   className={cx("cursor-pointer transition-colors duration-150", on ? "bg-accent-soft" : "hover:bg-surface-2")}
                 >
-                  <td className="num px-3 py-3 text-[12px] text-faint">{i + 1}</td>
+                  <td className="num px-3 py-3 text-[12px] text-muted">{i + 1}</td>
                   <td className="px-3 py-3">
                     <button type="button" aria-pressed={on} onClick={(e) => { e.stopPropagation(); onSelect(r.slug); }}
                       className="flex w-full min-w-0 items-center gap-3 rounded-md text-left">
@@ -159,9 +163,9 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
                   </td>
                   <td className="num px-3 py-3 text-right text-text">{pct(m?.cagr)}</td>
                   <td className="px-3 py-3"><Excess v={excessOf(m)} max={maxEx} /></td>
-                  <td className="num hidden px-3 py-3 text-right text-text lg:table-cell">{totalPct(m?.total_return)}</td>
+                  <td className="num px-3 py-3 text-right text-text">{totalPct(m?.total_return)}</td>
                   <td className="num px-3 py-3 text-right text-text">{pct(m?.max_drawdown)}</td>
-                  <td className="num hidden px-3 py-3 text-right text-text lg:table-cell">{pct(m?.volatility)}</td>
+                  <td className="num px-3 py-3 text-right text-text">{pct(m?.volatility)}</td>
                   <td className="num px-3 py-3 text-right text-text">{pct(m?.hit_rate, 0)}</td>
                 </tr>
               );

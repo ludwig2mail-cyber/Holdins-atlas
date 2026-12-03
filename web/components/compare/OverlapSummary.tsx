@@ -2,7 +2,7 @@
 // Section 1: how much the picked funds overlap. Two funds: an area-true Venn diagram.
 // Three funds: a pairwise overlap matrix.
 import { motion } from "motion/react";
-import { count, pct } from "@/lib/format";
+import { count, money, pct } from "@/lib/format";
 import { useReducedMotion } from "@/lib/state";
 import { Card, Label, cx } from "../ui";
 import { type Comparison, vennLayout } from "./compute";
@@ -28,7 +28,8 @@ function TwoFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
   const [a, b] = sides;
   const L = vennLayout(a.n, b.n, p.shared);
   const tr = { duration: reduced ? 0 : 0.5, ease: [0.23, 1, 0.32, 1] as const };
-  const onlyA = cmp.only[0].length, onlyB = cmp.only[1].length;
+  // position counts cover every reported position, even for funds whose export lists only the largest
+  const onlyA = Math.max(0, a.n - p.shared), onlyB = Math.max(0, b.n - p.shared);
   // the lens spans from the rightmost left edge to the leftmost right edge
   const lensL = Math.max(L.cx[0] - L.r[0], L.cx[1] - L.r[1]);
   const lensR = Math.min(L.cx[0] + L.r[0], L.cx[1] + L.r[1]);
@@ -92,7 +93,9 @@ function TwoFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
                 <Label className="truncate">{sides[i].initials}</Label>
               </div>
               <div className="num mt-2 text-[24px] font-medium leading-none text-text">{pct(i === 0 ? p.wa : p.wb)}</div>
-              <div className="mt-2 text-[12px] text-muted">of {sides[i].name}&apos;s portfolio is in the shared stocks</div>
+              <div className="mt-2 text-[12px] text-muted">
+                <span className="num text-text">{money(i === 0 ? p.va : p.vb)}</span> of {sides[i].name}&apos;s portfolio is in the shared stocks
+              </div>
             </div>
           ))}
         </div>
@@ -178,7 +181,7 @@ function ThreeFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
         </table>
         <p className="mt-4 text-[12px] leading-relaxed text-muted">
           Each cell: portfolio overlap (for each shared stock, the smaller of the two weights, added up) and the number of
-          positions both funds hold. Darker cells overlap more.
+          positions both funds hold. A stronger tint means more overlap.
         </p>
       </div>
 
@@ -190,7 +193,10 @@ function ThreeFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
             {cmp.all === 0 ? "No single stock is in all three portfolios." : `Stock${cmp.all === 1 ? "" : "s"} in every one of the three portfolios.`}
           </p>
         </div>
-        {best && (
+        {best && best.shared === 0 && (
+          <p className="text-[13px] leading-relaxed text-muted">No two of these funds share a single listed stock this quarter.</p>
+        )}
+        {best && best.shared > 0 && (
           <div>
             <Label>Closest pair</Label>
             <div className={cx("mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-medium text-text")}>

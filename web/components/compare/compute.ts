@@ -50,6 +50,8 @@ export interface Row {
   n: string;
   /** weight per fund slot (0 when not held) */
   w: number[];
+  /** reported market value (USD) per fund slot (0 when not held) */
+  v: number[];
   /** number of selected funds holding it */
   held: number;
   combined: number;
@@ -64,6 +66,9 @@ export interface Pair {
   /** share of each fund's portfolio that sits in the shared stocks */
   wa: number;
   wb: number;
+  /** reported dollar value of the shared stocks in each fund */
+  va: number;
+  vb: number;
 }
 
 export interface Comparison {
@@ -84,13 +89,14 @@ export function compare(holdings: Holding[][]): Comparison {
     for (const h of hs) {
       let r = map.get(h.k);
       if (!r) {
-        r = { k: h.k, t: h.t, s: h.s, n: h.n, w: Array(nf).fill(0), held: 0, combined: 0 };
+        r = { k: h.k, t: h.t, s: h.s, n: h.n, w: Array(nf).fill(0), v: Array(nf).fill(0), held: 0, combined: 0 };
         map.set(h.k, r);
       }
       if (!r.t && h.t) r.t = h.t;
       if (!r.s && h.s) r.s = h.s;
       if (r.w[i] === 0) r.held += 1;
       r.w[i] += h.w;
+      r.v[i] += h.v;
       r.combined += h.w;
     }
   });
@@ -100,16 +106,18 @@ export function compare(holdings: Holding[][]): Comparison {
   const pairs: Pair[] = [];
   for (let a = 0; a < nf; a++) {
     for (let b = a + 1; b < nf; b++) {
-      let shared = 0, overlap = 0, wa = 0, wb = 0;
+      let shared = 0, overlap = 0, wa = 0, wb = 0, va = 0, vb = 0;
       for (const r of rows) {
         if (r.w[a] > 0 && r.w[b] > 0) {
           shared += 1;
           overlap += Math.min(r.w[a], r.w[b]);
           wa += r.w[a];
           wb += r.w[b];
+          va += r.v[a];
+          vb += r.v[b];
         }
       }
-      pairs.push({ a, b, shared, overlap, wa, wb });
+      pairs.push({ a, b, shared, overlap, wa, wb, va, vb });
     }
   }
   const all = rows.filter((r) => r.held === nf).length;
