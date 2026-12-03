@@ -19,18 +19,26 @@ from .edgar import filing_deadline, quarter_end
 log = logging.getLogger("atlas.export")
 
 KEEP_UPPER = {"LLC", "LP", "ETF", "PLC", "NV", "SA", "AG", "ADR", "REIT", "II", "III", "IV", "USA", "US", "SE",
-              "AB", "ASA", "N.V.", "S.A.", "L.P.", "AI", "IT", "CL", "SPDR", "TR", "BHD", "SPA", "AS", "NA"}
+              "AB", "ASA", "N.V.", "S.A.", "L.P.", "AI", "IT", "CL", "SPDR", "TR", "BHD", "SPA", "AS", "NA",
+              # short company acronyms that read wrong title-cased ('Sk Hynix', 'Asml')
+              "SK", "LG", "ASML", "NXP", "AMC", "UK"}
 
 
 def pretty(name: str | None) -> str:
+    """Title-case an all-caps issuer name for display ('SK HYNIX INC' -> 'SK Hynix Inc'). A name that already has
+    mixed case is the issuer's own spelling and stays as written; so do tokens with '&' or digits ('S&P', '3M') and
+    short acronyms in KEEP_UPPER. Hyphenated words are capitalised part by part ('COCA-COLA' -> 'Coca-Cola')."""
     if not name:
         return ""
     if name != name.upper():
         return name
-    words = []
-    for w in name.split():
-        words.append(w if w in KEEP_UPPER or any(c.isdigit() for c in w) else w.capitalize())
-    return " ".join(words)
+
+    def word(w: str) -> str:
+        if "&" in w or any(c.isdigit() for c in w) or w in KEEP_UPPER or w.strip(",.;:()'\"") in KEEP_UPPER:
+            return w
+        return "-".join(part.capitalize() for part in w.split("-"))
+
+    return " ".join(word(w) for w in name.split())
 
 
 def slugify_ticker(t: str) -> str:
@@ -434,15 +442,24 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
     log.info("exported %d funds, %d quarters, %d stocks, %.1f MB", len(funds_index), len(quarters), len(universe), w.bytes / 1e6)
 
 
+def portfolio_share(w: float | None) -> str:
+    """'4.2% of the portfolio'; a weight that rounds to 0.0% reads 'under 0.1% of the portfolio', not '0%'."""
+    w = (w or 0) * 100
+    if w < 0.05:
+        return "under 0.1% of the portfolio"
+    return f"{w:.1f}%".replace(".0%", "%") + " of the portfolio"
+
+
 def describe(fund: str, c: dict, sec: str) -> str:
+    """One plain-English sentence for a fund's move. A cut that leaves no shares is an exit, whatever its label."""
     v = money(abs(c["value_delta"]))
-    wa = f"{(c['weight_after'] or 0) * 100:.1f}%".replace(".0%", "%")
     ct = c["change_type"]
+    if ct == "EXIT" or (ct == "TRIM" and c.get("shares_after") == 0):
+        return f"{fund} sold its entire {v} position in {sec}."
+    now = f", now {portfolio_share(c['weight_after'])}" if c.get("weight_after") is not None else ""
     if ct == "NEW":
-        return f"{fund} opened a new {v} position in {sec}, now {wa} of the portfolio."
-    if ct == "EXIT":
-        return f"{fund} sold its entire {v} stake in {sec}."
+        return f"{fund} opened a new {v} position in {sec}{now}."
     pct = abs(c["shares_delta"] / c["shares_before"]) * 100 if c["shares_before"] else 0
     if ct == "ADD":
-        return f"{fund} added {v} to {sec} (+{pct:.0f}% shares), now {wa} of the portfolio."
-    return f"{fund} cut {sec} by {v} (−{pct:.0f}% shares), now {wa} of the portfolio."
+        return f"{fund} added {v} to {sec} (+{pct:.0f}% shares){now}."
+    return f"{fund} cut {sec} by {v} (−{pct:.0f}% shares){now}."

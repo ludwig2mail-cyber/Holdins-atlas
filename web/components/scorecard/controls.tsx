@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { readLS, writeLS } from "@/lib/state";
 import type { ScoreRow } from "@/lib/types";
 import { Term, cx } from "../ui";
-import { METHOD_LABEL, type Method } from "./util";
+import { METHOD_LABEL, isScored, type Method } from "./util";
 
 // ---- copy method, remembered across pages ----
 const listeners = new Set<() => void>();
@@ -58,6 +58,13 @@ export function FundSelect({ id, label, rows, value, onChange, disabled, swatch,
   id: string; label: string; rows: ScoreRow[]; value: string; onChange: (slug: string) => void; disabled?: string; swatch?: string; className?: string;
 }) {
   const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name));
+  const scored = sorted.filter(isScored);
+  const unscored = sorted.filter((r) => !isScored(r));
+  const opt = (r: ScoreRow) => (
+    <option key={r.slug} value={r.slug} disabled={r.slug === disabled}>
+      {r.name}
+    </option>
+  );
   return (
     <div className={cx("min-w-0", className)}>
       <label htmlFor={id} className="mb-1.5 flex items-center gap-2 text-[12px] font-medium uppercase tracking-[0.06em] text-muted">
@@ -71,11 +78,14 @@ export function FundSelect({ id, label, rows, value, onChange, disabled, swatch,
           onChange={(e) => onChange(e.target.value)}
           className="h-10 w-full min-w-0 cursor-pointer appearance-none truncate rounded-[10px] border border-border bg-surface-2 pl-3 pr-9 text-[14px] font-medium text-text transition-colors hover:border-border-strong"
         >
-          {sorted.map((r) => (
-            <option key={r.slug} value={r.slug} disabled={r.slug === disabled}>
-              {r.name}
-            </option>
-          ))}
+          {unscored.length ? (
+            <>
+              <optgroup label="Scored">{scored.map(opt)}</optgroup>
+              <optgroup label="Not scored (too little price history)">{unscored.map(opt)}</optgroup>
+            </>
+          ) : (
+            sorted.map(opt)
+          )}
         </select>
         <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted">
           <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

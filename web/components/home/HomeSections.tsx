@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useData } from "@/lib/data";
 import { date, daysBetween, money, quarterLabel, signedMoney } from "@/lib/format";
 import { useQuarter } from "@/lib/state";
@@ -93,8 +93,17 @@ export function QuarterIn30() {
 export function ConsensusPreview() {
   const { quarter } = useQuarter();
   const { data } = useData<QuarterFile>(`quarter/${quarter}.json`);
-  const rows = data?.consensus.filter((r) => !r.etf).slice(0, 6);
-  const max = rows?.[0]?.buyers ?? 1;
+  // the quarter file holds every stock with 2+ buyers, ranked; the first six non-ETF rows are the broadest
+  const rows = useMemo(() => {
+    const out: ConsensusRow[] = [];
+    for (const r of data?.consensus ?? []) {
+      if (!r.etf) out.push(r);
+      if (out.length === 6) break;
+    }
+    return data ? out : undefined;
+  }, [data]);
+  // one dot per buying fund, capped so the column never overflows (the count is in text beside it)
+  const max = Math.min(16, rows?.[0]?.buyers ?? 1);
   return (
     <section aria-labelledby="cons" className="mb-20">
       <SectionHeading id="cons" title="Where the funds agree" sub={<>Stocks the most tracked funds bought in {quarterLabel(quarter)} (ETFs excluded). <Term term="consensus">What counts?</Term></>}

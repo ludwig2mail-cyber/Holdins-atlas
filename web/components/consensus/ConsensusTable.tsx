@@ -1,14 +1,14 @@
 "use client";
 // Ranked list of consensus stocks. Table on desktop, stacked cards on phones.
 // Each row opens to show the funds that bought it (and who sold).
+// A quarter can hold thousands of rows, so only the first TABLE_PAGE render; "Show more" adds a page at a time.
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { money, pct, signedMoney } from "@/lib/format";
 import { ChangeChip, FundAvatar, Label, StyleTag, TickerLink, cx } from "../ui";
-import type { Derived, FundInfo } from "./compute";
+import { TABLE_PAGE, int, type Derived, type FundInfo } from "./compute";
 
 type SortKey = "rank" | "stock" | "buyers" | "added" | "holders" | "sellers";
-const PAGE = 25;
 
 const COLS: { key: SortKey; label: string; align: "left" | "right"; cls?: string }[] = [
   { key: "rank", label: "#", align: "left" },
@@ -42,18 +42,44 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
   reveal?: string | null;
 }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "rank", dir: 1 });
-  const [limit, setLimit] = useState(PAGE);
+  const [limit, setLimit] = useState(TABLE_PAGE);
+  // new rows (quarter or filter change) start again from the first page
+  const [seen, setSeen] = useState(rows);
+  if (seen !== rows) {
+    setSeen(rows);
+    setLimit(TABLE_PAGE);
+  }
+  // key of the first row added by a keyboard "Show more": focus moves there so the reader keeps their place
+  const focusKey = useRef<string | null>(null);
 
-  const sorted = sort.key === "rank" && sort.dir === 1
-    ? rows
-    : [...rows].sort((a, b) => {
-        const x = sortVal(a, sort.key), y = sortVal(b, sort.key);
-        return ((x < y ? -1 : x > y ? 1 : 0) * sort.dir) || a.rank - b.rank;
-      });
+  const sorted = useMemo(
+    () => (sort.key === "rank" && sort.dir === 1
+      ? rows
+      : [...rows].sort((a, b) => {
+          const x = sortVal(a, sort.key), y = sortVal(b, sort.key);
+          return ((x < y ? -1 : x > y ? 1 : 0) * sort.dir) || a.rank - b.rank;
+        })),
+    [rows, sort],
+  );
   const need = reveal ? sorted.findIndex((r) => r.k === reveal) + 1 : 0;
   const lim = Math.max(limit, need);
   const shown = sorted.slice(0, lim);
-  const maxDots = Math.max(1, ...rows.map((r) => r.buyers));
+  const maxDots = useMemo(() => rows.reduce((m, r) => Math.max(m, r.buyers), 1), [rows]);
+  const left = sorted.length - shown.length;
+
+  useEffect(() => {
+    const k = focusKey.current;
+    if (!k) return;
+    focusKey.current = null;
+    const row = [...document.querySelectorAll<HTMLElement>(`[data-cons-key="${CSS.escape(k)}"]`)].find((x) => x.offsetParent !== null);
+    row?.querySelector<HTMLElement>("a[href],button")?.focus();
+  }, [lim]);
+
+  const showMore = (e: React.MouseEvent) => {
+    const next = sorted[lim];
+    setLimit(lim + TABLE_PAGE);
+    if (e.detail === 0 && next) focusKey.current = next.k;
+  };
 
   const onSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === "rank" || key === "stock" ? 1 : -1 }));
@@ -111,7 +137,7 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
                   <Dots r={r} max={maxDots} />
                   <div className="num mt-1.5 text-[12px] text-muted">
                     {r.newBuyers > 0 && <>✦ {r.newBuyers} new · </>}
-                    ▲ {r.buyers - r.newBuyers} added · {r.sellers} seller{r.sellers === 1 ? "" : "s"}
+                    ▲ {r.buyers - r.newBuyers} added · {r.sellers}{r.sellersExact ? "" : "+"} seller{r.sellers === 1 && r.sellersExact ? "" : "s"}
                   </div>
                 </div>
                 <button type="button" onClick={toggle(r)} aria-expanded={isOpen} aria-controls={`cons-m-${r.k}`}
@@ -187,7 +213,7 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
                   <td className="num px-3 py-3.5 text-right align-top text-[14px] text-text">{money(r.added)}</td>
                   <td className="num px-3 py-3.5 text-right align-top text-[14px] text-text">{r.holders}</td>
                   <td className="num hidden px-3 py-3.5 text-right align-top text-[14px] md:table-cell">
-                    <span className={r.sellers ? "text-text" : "text-muted"}>{r.sellers}</span>
+                    <span className={r.sellers ? "text-text" : "text-muted"}>{r.sellers}{r.sellersExact ? "" : "+"}</span>
                   </td>
                   <td className="py-2.5 pr-5 text-right align-top">
                     <button type="button" onClick={toggle(r)} aria-expanded={isOpen} aria-controls={`cons-d-${r.k}`}
@@ -212,14 +238,17 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
         </table>
       </div>
 
-      {sorted.length > lim && (
-        <div className="mt-4 flex justify-center">
-          <button type="button" onClick={() => setLimit(lim + PAGE)}
+      <div className="mt-4 flex flex-col items-center gap-3">
+        <p className="text-[12px] text-muted" aria-live="polite">
+          Showing <span className="num text-text">{int(shown.length)}</span> of <span className="num text-text">{int(sorted.length)}</span> stock{sorted.length === 1 ? "" : "s"}
+        </p>
+        {left > 0 && (
+          <button type="button" onClick={showMore}
             className="press h-10 rounded-full border border-border px-5 text-[13px] font-medium text-text hover:border-border-strong">
-            Show <span className="num">{Math.min(PAGE, sorted.length - lim)}</span> more <span className="text-muted">· <span className="num">{sorted.length - lim}</span> left</span>
+            Show <span className="num">{Math.min(TABLE_PAGE, left)}</span> more
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       <style>{`
         .cons-open{animation:cons-open 200ms var(--ease-out) both}
@@ -290,7 +319,9 @@ function Detail({ r, funds }: { r: Derived; funds: Map<string, FundInfo> }) {
               <span className="num">{money(s.vd)}</span>
             </Link>
           ))}
-          {r.sellers > r.sb.length && <span>and {r.sellers - r.sb.length} more</span>}
+          {r.sellersExact
+            ? r.sellers > r.sb.length && <span>and <span className="num">{r.sellers - r.sb.length}</span> more</span>
+            : <span>The export lists only the largest sellers for this stock; there may be more.</span>}
         </div>
       )}
     </div>

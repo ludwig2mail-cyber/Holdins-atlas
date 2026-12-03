@@ -1,11 +1,63 @@
 "use client";
 // Every fund's copycat, ranked. Sortable by any metric; a row click puts that fund in the featured chart.
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { pct, signedPct } from "@/lib/format";
 import type { ScoreRow } from "@/lib/types";
-import { Card, FundAvatar, Term, cx } from "../ui";
+import { Card, EmptyState, FundAvatar, Term, cx } from "../ui";
 import { MethodToggle } from "./controls";
-import { BEST_DESC, SORT_LABEL, excessOf, sortRows, totalPct, type Method, type SortKey } from "./util";
+import { ScoreTerm } from "./ScoreTerm";
+import { BEST_DESC, COVERAGE_MIN, SCORABLE_MIN, SORT_LABEL, excessOf, reasonText, sortRows, splitScored, totalPct, type Method, type SortKey } from "./util";
+
+function Coverage({ r, className }: { r: ScoreRow; className?: string }) {
+  const c = r.coverage ?? r.equal?.coverage ?? r.value?.coverage;
+  if (c == null) return null;
+  return (
+    <span className={cx("block text-[12px] text-muted", className)}>
+      Price coverage <span className="num">{pct(c, 0)}</span>
+    </span>
+  );
+}
+
+/** Funds the copycat cannot score: listed quietly, alphabetically, never ranked and never with a return figure. */
+function NotScored({ rows }: { rows: ScoreRow[] }) {
+  if (!rows.length) return null;
+  return (
+    <section aria-labelledby="unscored" className="mt-16 border-t border-border pt-8">
+      <h3 id="unscored" className="text-[15px] font-medium text-text">
+        Not scored: not enough price history for their largest holdings
+      </h3>
+      <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-muted">
+        <span className="num">{rows.length}</span> {rows.length === 1 ? "fund is" : "funds are"} left out of the ranking. A fund is
+        ranked only if at least <span className="num">{pct(SCORABLE_MIN, 0)}</span> of its filings had{" "}
+        <span className="num">{pct(COVERAGE_MIN, 0)}</span> or more of their top-10 value priced on the copy date; otherwise a result
+        would mostly measure missing prices. Listed alphabetically, not by performance.
+      </p>
+      <ul className="mt-6 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
+        {rows.map((r) => (
+          <li key={r.slug} className="flex min-w-0 gap-3 border-t border-border py-4">
+            <FundAvatar initials={r.initials} size={28} className="mt-0.5 shrink-0 opacity-80" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <Link href={`/fund/${r.slug}/`} className="min-w-0 truncate text-[14px] font-medium text-text hover:underline hover:underline-offset-4">
+                  {r.name}
+                </Link>
+                {r.coverage != null && (
+                  <span className="shrink-0 text-[12px] text-muted">
+                    <span className="sr-only">Price coverage </span>
+                    <span className="num">{pct(r.coverage, 0)}</span>
+                    <span aria-hidden> priced</span>
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-[12px] leading-relaxed text-muted">{reasonText(r.reason)}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function Excess({ v, max, className }: { v: number | null; max: number; className?: string }) {
   if (v == null) return <span className="text-muted">—</span>;
@@ -32,9 +84,10 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
   rows: ScoreRow[]; method: Method; onMethod: (m: Method) => void; selected: string; onSelect: (slug: string) => void;
 }) {
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "cagr", desc: true });
-  const sorted = useMemo(() => sortRows(rows, method, sort.key, sort.desc), [rows, method, sort]);
-  const maxEx = useMemo(() => Math.max(0, ...rows.map((r) => Math.abs(excessOf(r[method]) ?? 0))), [rows, method]);
-  const beat = rows.filter((r) => (excessOf(r[method]) ?? -1) > 0).length;
+  const { scored, unscored } = useMemo(() => splitScored(rows), [rows]);
+  const sorted = useMemo(() => sortRows(scored, method, sort.key, sort.desc), [scored, method, sort]);
+  const maxEx = useMemo(() => Math.max(0, ...scored.map((r) => Math.abs(excessOf(r[method]) ?? 0))), [scored, method]);
+  const beat = scored.filter((r) => (excessOf(r[method]) ?? -1) > 0).length;
 
   const clickSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: BEST_DESC[key] }));
@@ -61,13 +114,25 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
         <div>
           <h2 id="board" className="text-[17px] font-semibold tracking-[-0.01em] text-text">Leaderboard</h2>
           <p className="mt-1 text-[13px] text-muted">
-            <span className="num text-text">{beat}</span> of <span className="num">{rows.length}</span> copycats grew faster than{" "}
-            <Term term="SPY">SPY</Term> over their full history. Select a fund to chart it.
+            {scored.length ? (
+              <>
+                <span className="num text-text">{beat}</span> of <span className="num">{scored.length}</span> scored copycats grew faster
+                than <Term term="SPY">SPY</Term> over their full history. Select a fund to chart it.
+              </>
+            ) : (
+              "No fund has enough price history to be ranked yet."
+            )}
           </p>
         </div>
         <MethodToggle value={method} onChange={onMethod} />
       </div>
 
+      {!scored.length ? (
+        <EmptyState title="No ranked copycats yet">
+          None of the tracked funds had enough of their largest holdings priced on the copy dates. They are listed below with the reason.
+        </EmptyState>
+      ) : (
+      <>
       {/* below lg: sort picker + stacked cards (every metric stays sortable on phones and tablets) */}
       <div className="lg:hidden">
         <label htmlFor="sort-m" className="sr-only">Sort by</label>
@@ -104,7 +169,10 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
                   <div className="flex items-center gap-3">
                     <span className="num w-5 shrink-0 text-[12px] text-muted"><span className="sr-only">Rank </span>{i + 1}</span>
                     <FundAvatar initials={r.initials} size={32} />
-                    <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-text">{r.name}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-medium text-text">{r.name}</span>
+                      <Coverage r={r} className="mt-0.5" />
+                    </span>
                     <span className="text-right">
                       <span className="num block text-[17px] font-medium text-text">{pct(m?.cagr)}</span>
                       <span className="block text-[11px] text-muted">CAGR</span>
@@ -158,7 +226,10 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
                     <button type="button" aria-pressed={on} onClick={(e) => { e.stopPropagation(); onSelect(r.slug); }}
                       className="flex w-full min-w-0 items-center gap-3 rounded-md text-left">
                       <FundAvatar initials={r.initials} size={28} />
-                      <span className="min-w-0 truncate font-medium text-text">{r.name}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-text">{r.name}</span>
+                        <Coverage r={r} />
+                      </span>
                     </button>
                   </td>
                   <td className="num px-3 py-3 text-right text-text">{pct(m?.cagr)}</td>
@@ -173,10 +244,16 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
           </tbody>
         </table>
       </Card>
-      <p className="mt-3 text-[12px] text-muted">
+      <p className="mt-3 text-[12px] leading-relaxed text-muted">
         Excess = copycat <Term term="CAGR">CAGR</Term> minus SPY&apos;s over the same dates. Max <Term term="drawdown">drawdown</Term> and{" "}
-        <Term term="volatility">volatility</Term> are measured on weekly values; <Term term="hit rate">hit rate</Term> counts filing-to-filing periods.
+        <Term term="volatility">volatility</Term> are measured on weekly values; <Term term="hit rate">hit rate</Term> counts the
+        filing-to-filing periods the copy could follow. <ScoreTerm term="price coverage">Price coverage</ScoreTerm> is the average
+        share of each filing&apos;s top-10 value that had a price on the copy date.
       </p>
+      </>
+      )}
+
+      <NotScored rows={unscored} />
     </section>
   );
 }

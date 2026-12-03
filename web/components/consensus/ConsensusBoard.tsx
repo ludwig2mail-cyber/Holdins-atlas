@@ -12,7 +12,7 @@ import type { FundIndexEntry, QuarterFile } from "@/lib/types";
 import TimeMachine from "../TimeMachine";
 import { Card, DataNote, EmptyState, SectionHeading, Skeleton, Term, cx } from "../ui";
 import { ConsensusTable, type Origin } from "./ConsensusTable";
-import { DEFAULT_FILTERS, derive, label, type Derived, type Filters, type FundInfo } from "./compute";
+import { CHART_MAX, DEFAULT_FILTERS, derive, int, label, type Derived, type Filters, type FundInfo } from "./compute";
 import { FilterBar } from "./Filters";
 
 const BubbleChart = dynamic(() => import("./BubbleChart"), { ssr: false, loading: () => <Skeleton className="h-[340px] sm:h-[440px]" /> });
@@ -40,6 +40,8 @@ export default function ConsensusBoard() {
   };
 
   const rows = useMemo(() => (qf ? derive(qf.consensus, funds, filters) : []), [qf, funds, filters]);
+  // the chart and the network plot only the broadest rows; the table pages through all of them
+  const plotted = useMemo(() => rows.slice(0, CHART_MAX), [rows]);
   const top15 = useMemo(() => rows.slice(0, 15), [rows]);
   const sectors = useMemo(() => {
     const s = new Set((qf?.consensus ?? []).map((r) => r.sec));
@@ -90,7 +92,7 @@ export default function ConsensusBoard() {
 
   const firstQuarter = qf && qf.consensus.length === 0 && quarters.indexOf(qf.q) === 0;
   const filtered = filters.styles.length > 0 || filters.newOnly;
-  const big = rows.filter((r) => r.buyers >= BIG).length;
+  const big = useMemo(() => rows.filter((r) => r.buyers >= BIG).length, [rows]);
 
   return (
     <>
@@ -109,7 +111,7 @@ export default function ConsensusBoard() {
           sub={qf ? <Lead rows={rows} filtered={filtered} newOnly={filters.newOnly} /> : <Skeleton className="h-4 w-72" />}
           right={qf && rows.length > 0 ? (
             <div className="num text-[13px] text-muted">
-              <span className="text-text">{rows.length}</span> stock{rows.length === 1 ? "" : "s"}
+              <span className="text-text">{int(rows.length)}</span> stock{rows.length === 1 ? "" : "s"}
               {big > 0 && <> · <span className="text-text">{big}</span> bought by {BIG}+ funds</>}
             </div>
           ) : undefined}
@@ -128,11 +130,11 @@ export default function ConsensusBoard() {
           <div className="relative">
             {qf ? (
               <BubbleChart
-                rows={rows}
+                rows={plotted}
                 funds={funds}
                 fundsTracked={meta.fundsTracked}
                 onPick={onPick}
-                ariaLabel={chartLabel(rows, quarter)}
+                ariaLabel={chartLabel(rows, plotted.length, quarter)}
               />
             ) : (
               <Skeleton className="h-[340px] sm:h-[440px]" />
@@ -155,6 +157,13 @@ export default function ConsensusBoard() {
             <span className="sm:hidden">Tap a bubble for details, tap again to open it</span>
             <span>Funds buying →</span>
           </div>
+          {rows.length > plotted.length && (
+            <p className="mt-3 border-t border-border pt-3 text-[12px] text-muted">
+              Plotting the <span className="num text-text">{int(plotted.length)}</span> stocks with the most funds buying
+              (ties broken by $ added) out of <span className="num text-text">{int(rows.length)}</span>, so the chart stays readable.
+              The table below lists all of them.
+            </p>
+          )}
         </Card>
       </section>
 
@@ -196,7 +205,7 @@ export default function ConsensusBoard() {
         <SectionHeading
           id="cons-net"
           title="Who agrees with whom"
-          sub="The 15 broadest consensus stocks and the funds that bought them. Hover a node to highlight its links."
+          sub={`The ${top15.length === 1 ? "broadest consensus stock" : `${top15.length || 15} broadest consensus stocks`} under the current filters and the funds that bought them. Hover a node to highlight its links.`}
           right={
             <button type="button" aria-expanded={showNet} aria-controls="cons-net-panel" onClick={() => setShowNet((s) => !s)}
               className={cx("press inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[13px] font-medium",
@@ -229,7 +238,9 @@ export default function ConsensusBoard() {
         />
         <p className="text-[12px] text-muted">
           A buy = new position or added shares vs the previous quarter (split-adjusted). <Term term="options">Options</Term> excluded.
-          The board covers the 200 stocks bought by the most tracked funds each quarter; style and new-position filters recount buyers within that list.
+          The board covers every stock that at least 2 tracked funds bought in the quarter
+          {qf ? <> (<span className="num">{int(qf.consensus.length)}</span> in {quarterLabel(quarter)}, ETFs included, before filters)</> : null};
+          style and new-position filters recount each stock&apos;s buyers from the full list of funds.
           Historical data, not investment advice.
         </p>
       </footer>
@@ -255,8 +266,11 @@ function Lead({ rows, filtered, newOnly }: { rows: Derived[]; filtered: boolean;
   return <><span className="num">{tied.length}</span> stocks were each {newOnly ? "opened as a new position by" : "bought by"} {N} {who}, led by <span className="text-text">{name(tied[0])}</span> (<span className="num">{money(tied[0].added)}</span> added).</>;
 }
 
-function chartLabel(rows: Derived[], q: string): string {
+function chartLabel(rows: Derived[], plotted: number, q: string): string {
   if (!rows.length) return `Consensus bubble chart for ${quarterLabel(q)}: no stocks match.`;
   const top = rows.slice(0, 3).map((r) => `${label(r, 30)} (${r.buyers} funds, ${money(r.added)})`).join("; ");
-  return `Bubble chart of ${rows.length} stocks bought by several funds in ${quarterLabel(q)}, by funds buying and dollars added. Top: ${top}. The table below lists every stock.`;
+  const what = plotted < rows.length
+    ? `the ${int(plotted)} stocks with the most funds buying, out of ${int(rows.length)} bought by several funds`
+    : `${int(rows.length)} stocks bought by several funds`;
+  return `Bubble chart of ${what} in ${quarterLabel(q)}, by funds buying and dollars added. Top: ${top}. The table below lists every stock.`;
 }

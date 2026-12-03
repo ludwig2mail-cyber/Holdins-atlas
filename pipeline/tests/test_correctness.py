@@ -485,3 +485,27 @@ def test_repair_figi_marker_never_reaches_the_db(tmp_path):
     con = connect(tmp_path / "a.db")  # mapped before the fix: normalised on open, so prices/sectors/build see 'QRVO'
     assert dict(con.execute("SELECT cusip, ticker FROM securities").fetchall()) == {"74736K101": "QRVO", "X": None, "037833100": "AAPL"}
     assert con.execute("SELECT ticker FROM holdings").fetchone()[0] == "QRVO"
+
+
+def test_ui_pretty_keeps_acronyms_and_mixed_case():
+    from atlas.export import pretty
+    assert pretty("SPDR S&P 500 ETF TRUST") == "SPDR S&P 500 ETF Trust"
+    assert pretty("SK HYNIX INC") == "SK Hynix Inc"
+    assert pretty("ASML HOLDING NV") == "ASML Holding NV"
+    assert pretty("AT&T INC") == "AT&T Inc"
+    assert pretty("COCA-COLA CO") == "Coca-Cola Co"
+    assert pretty("iShares Trust") == "iShares Trust"  # mixed case is the issuer's own spelling
+    assert pretty("ISHARES TR II") == "Ishares TR II" and pretty(None) == ""
+
+
+def test_ui_describe_says_exit_and_small_weights_plainly():
+    from atlas.export import describe
+    base = {"value_delta": -1_800_000_000, "shares_before": 100, "shares_delta": -99, "shares_after": 1, "weight_after": 0.0002}
+    assert describe("F", {**base, "change_type": "EXIT", "shares_delta": -100, "shares_after": 0, "weight_after": 0},
+                    "SNDK") == "F sold its entire $1.8B position in SNDK."
+    assert describe("F", {**base, "change_type": "TRIM", "shares_delta": -100, "shares_after": 0, "weight_after": 0},
+                    "SNDK") == "F sold its entire $1.8B position in SNDK."
+    assert describe("F", {**base, "change_type": "TRIM"}, "VZ") == "F cut VZ by $1.8B (−99% shares), now under 0.1% of the portfolio."
+    new = {"value_delta": 5e8, "shares_before": 0, "shares_delta": 10, "shares_after": 10, "weight_after": 0.042, "change_type": "NEW"}
+    assert describe("F", new, "INTC") == "F opened a new $500M position in INTC, now 4.2% of the portfolio."
+    assert "0% of the portfolio" not in describe("F", {**new, "weight_after": 0.0}, "INTC")

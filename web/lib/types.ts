@@ -33,6 +33,13 @@ export interface Metrics {
   spy_volatility: number;
   start: string;
   end: string;
+  /** average share of each filing's top-10 value that had a price on the copy date (0..1) */
+  coverage?: number | null;
+  /** filings whose top 10 was at least 80% priced on the copy date (the others sit in cash) */
+  scorable_periods?: number;
+  total_periods?: number;
+  scored?: boolean;
+  reason?: string | null;
 }
 
 export interface FundIndexEntry {
@@ -152,8 +159,24 @@ export interface LatestFiling {
   f: string; name: string; q: string; filedAt: string; form: string; amend: string | null; v: number; url: string;
 }
 
-export interface ScoreRow {
-  slug: string; name: string; style: Style; initials: string; equal?: Metrics; value?: Metrics;
+/** Whether a fund's copycat could be scored at all (scorecard.json rows and each fund file's scoreStatus). */
+export interface ScoreStatus {
+  scored: boolean;
+  /** plain-English reason when unscored, e.g. "only 2 of 35 filings had at least 80% of their top-10 value priced on the copy date" */
+  reason: string | null;
+  /** average share of each filing's top-10 value that had a price on the copy date (0..1) */
+  coverage: number | null;
+  /** filings whose top 10 was at least 80% priced on the copy date */
+  scorablePeriods: number;
+  /** all filings the copycat could have followed */
+  periods: number;
+}
+
+export interface ScoreRow extends Partial<ScoreStatus> {
+  slug: string; name: string; style: Style; initials: string;
+  /** null when the fund is unscored */
+  equal?: Metrics | null;
+  value?: Metrics | null;
 }
 
 export interface GameRound { slug: string; q: string; tiles: { t: string | null; n: string; w: number }[] }

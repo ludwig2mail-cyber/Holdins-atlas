@@ -1,5 +1,5 @@
 // Pure helpers for the Copycat Scorecard and Battles: sorting keys, curve alignment, axis scaling, label spreading.
-import type { Fund, Metrics, ScoreRow } from "@/lib/types";
+import type { Fund, Metrics, ScoreRow, ScoreStatus } from "@/lib/types";
 
 export type Method = "equal" | "value";
 export const METHOD_LABEL: Record<Method, string> = { equal: "Equal-weighted", value: "Value-weighted" };
@@ -7,6 +7,53 @@ export type Curve = [string, number, number][];
 
 /** Growth of this much money is what every chart and figure shows. */
 export const START_CASH = 10_000;
+
+// ---------------- scored or not ----------------
+/** The method's rules, mirrored from pipeline/atlas/scorecard.py so the copy on screen matches the numbers. */
+export const COVERAGE_MIN = 0.8;
+export const SCORABLE_MIN = 0.6;
+
+/** A fund is ranked only if the pipeline scored it (older exports have no flag: then having metrics is enough). */
+export function isScored(r: ScoreRow): boolean {
+  return r.scored !== false && !!(r.equal || r.value);
+}
+
+/** Split rows into the ranked leaderboard and the quiet "not scored" group. */
+export function splitScored(rows: ScoreRow[]): { scored: ScoreRow[]; unscored: ScoreRow[] } {
+  const scored: ScoreRow[] = [];
+  const unscored: ScoreRow[] = [];
+  for (const r of rows) (isScored(r) ? scored : unscored).push(r);
+  unscored.sort((a, b) => a.name.localeCompare(b.name));
+  return { scored, unscored };
+}
+
+/** The score status of a fund file (scoreStatus), falling back to what the metrics carry. */
+export function statusOfFund(f: Fund | undefined): ScoreStatus | null {
+  if (!f) return null;
+  const st = (f as Fund & { scoreStatus?: ScoreStatus | null }).scoreStatus;
+  if (st) return st;
+  const m = f.score?.equal?.metrics ?? f.score?.value?.metrics;
+  if (!m) return null;
+  return {
+    scored: m.scored !== false,
+    reason: m.reason ?? null,
+    coverage: m.coverage ?? null,
+    scorablePeriods: m.scorable_periods ?? m.periods,
+    periods: m.total_periods ?? m.periods,
+  };
+}
+
+/** "Only 2 of 35 filings had …" — the pipeline's reason as a sentence. */
+export function reasonText(reason: string | null | undefined): string {
+  const r = (reason ?? "").trim().replace(/^only 0 of (\d+) filings/i, "none of the $1 filings");
+  if (!r) return "Not enough of its largest holdings had a price on the days the copy would have bought them.";
+  return r[0].toUpperCase() + r.slice(1) + (/[.!?]$/.test(r) ? "" : ".");
+}
+
+/** Filings the copycat could not follow (it sat in cash instead). */
+export function cashPeriods(s: { scorablePeriods?: number; periods?: number } | null | undefined): number {
+  return s && s.periods != null && s.scorablePeriods != null ? Math.max(0, s.periods - s.scorablePeriods) : 0;
+}
 
 export function curveOf(f: Fund | undefined, m: Method): Curve | null {
   const c = f?.score?.[m]?.curve;
@@ -47,11 +94,11 @@ export const SORT_LABEL: Record<SortKey, string> = {
 /** Which direction counts as "best first" when a column is first clicked. */
 export const BEST_DESC: Record<SortKey, boolean> = { cagr: true, excess: true, total: true, mdd: true, vol: false, hit: true };
 
-export function excessOf(m: Metrics | undefined): number | null {
+export function excessOf(m: Metrics | null | undefined): number | null {
   return m && m.cagr != null && m.spy_cagr != null ? m.cagr - m.spy_cagr : null;
 }
 
-export function metricValue(m: Metrics | undefined, k: SortKey): number | null {
+export function metricValue(m: Metrics | null | undefined, k: SortKey): number | null {
   if (!m) return null;
   switch (k) {
     case "cagr": return m.cagr;
@@ -74,8 +121,9 @@ export function sortRows(rows: ScoreRow[], method: Method, key: SortKey, desc: b
   });
 }
 
+/** The best scored copycat by CAGR (never an unscored fund). */
 export function bestByCagr(rows: ScoreRow[], method: Method): ScoreRow | undefined {
-  return sortRows(rows, method, "cagr", true)[0];
+  return sortRows(rows.filter(isScored), method, "cagr", true)[0];
 }
 
 // ---------------- axis scaling ----------------

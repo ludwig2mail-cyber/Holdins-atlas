@@ -10,7 +10,8 @@ import type { Fund, Metrics, ScoreRow } from "@/lib/types";
 import { Card, EmptyState, Label, Skeleton, StyleTag, Term, cx } from "../ui";
 import { FundSelect, HonestyNote, MethodToggle, setMethod, useMethod } from "./controls";
 import Leaderboard from "./Leaderboard";
-import { START_CASH, bestByCagr, curveOf, dollars, excessOf } from "./util";
+import { ScoreTerm } from "./ScoreTerm";
+import { COVERAGE_MIN, SCORABLE_MIN, START_CASH, bestByCagr, cashPeriods, curveOf, dollars, excessOf, isScored, reasonText } from "./util";
 
 const ScoreCurveChart = dynamic(() => import("./ScoreCurveChart"), {
   ssr: false,
@@ -52,8 +53,80 @@ function Tiles({ m }: { m: Metrics }) {
       <Tile
         label={<Term term="hit rate">Hit rate</Term>}
         value={pct(m.hit_rate, 0)}
-        sub={wins != null ? <>Beat SPY in <span className="num">{wins}</span> of <span className="num">{m.periods}</span> periods</> : "—"}
+        sub={wins != null ? <>Beat SPY in <span className="num">{wins}</span> of <span className="num">{m.periods}</span> copied periods</> : "—"}
       />
+    </div>
+  );
+}
+
+/** "Price coverage 81% · 21 of 35 filings copied, 14 in cash" */
+function CoverageLine({ row, m }: { row: ScoreRow; m: Metrics }) {
+  const cov = row.coverage ?? m.coverage ?? null;
+  const total = row.periods ?? m.total_periods;
+  const copied = row.scorablePeriods ?? m.scorable_periods ?? m.periods;
+  const cash = cashPeriods({ scorablePeriods: copied, periods: total });
+  if (cov == null && total == null) return null;
+  return (
+    <p className="mt-1 text-[13px] text-muted">
+      {cov != null && (
+        <>
+          <ScoreTerm term="price coverage">Price coverage</ScoreTerm> <span className="num text-text">{pct(cov, 0)}</span>
+        </>
+      )}
+      {cov != null && total != null && " · "}
+      {total != null && (
+        <>
+          <span className="num">{copied}</span> of <span className="num">{total}</span> filings copied
+          {cash > 0 && (
+            <>
+              , <span className="num">{cash}</span> <ScoreTerm term="in cash">in cash</ScoreTerm>
+            </>
+          )}
+        </>
+      )}
+    </p>
+  );
+}
+
+/** The honest panel for a fund that cannot be scored: why, how much was priced, and no performance figures. */
+function Unscored({ row }: { row: ScoreRow }) {
+  const total = row.periods ?? 0;
+  const copied = row.scorablePeriods ?? 0;
+  const needed = Math.ceil(total * SCORABLE_MIN);
+  return (
+    <div className="mt-8">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex h-6 items-center rounded-full border border-border-strong px-2.5 text-[12px] font-medium text-muted">
+          <ScoreTerm term="not scored">Not scored</ScoreTerm>
+        </span>
+        <StyleTag style={row.style} />
+      </div>
+      <p className="mt-4 max-w-2xl text-[20px] font-medium leading-snug tracking-[-0.01em] text-text sm:text-[24px]">
+        Not enough price data to score a copy of {row.name}.
+      </p>
+      <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-muted">
+        {reasonText(row.reason)} For every other filing the copy would have held cash, so a growth figure would mostly measure missing
+        prices, not the fund&apos;s picks. That is why it has no rank, chart or <Term term="CAGR">CAGR</Term> here.
+      </p>
+      {total > 0 && (
+        <div className="mt-6 grid grid-cols-1 gap-px overflow-hidden rounded-[12px] border border-border bg-border sm:grid-cols-3">
+          <Tile
+            label={<ScoreTerm term="price coverage">Price coverage</ScoreTerm>}
+            value={pct(row.coverage, 0)}
+            sub="of the top-10 value, on average"
+          />
+          <Tile
+            label="Filings it could copy"
+            value={`${copied} of ${total}`}
+            sub={<>at least <span className="num">{pct(COVERAGE_MIN, 0)}</span> of the top 10 priced</>}
+          />
+          <Tile
+            label="Needed to be ranked"
+            value={`${needed} of ${total}`}
+            sub={<><span className="num">{pct(SCORABLE_MIN, 0)}</span> of its filings</>}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -65,8 +138,9 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
   const best = useMemo(() => bestByCagr(rows, method), [rows, method]);
   const slug = picked ?? best?.slug ?? rows[0]?.slug;
   const row = rows.find((r) => r.slug === slug);
-  const m = row?.[method];
-  const { data: fund, error } = useData<Fund>(slug ? `fund/${slug}.json` : null);
+  const scored = !!row && isScored(row);
+  const m = scored ? row?.[method] : null;
+  const { data: fund, error } = useData<Fund>(slug && scored ? `fund/${slug}.json` : null);
   const curve = curveOf(fund, method);
   // useData keeps the previous fund while the next one loads: keep its curve on screen (dimmed) so the chart morphs.
   const stale = !!fund && fund.slug !== row?.slug;
@@ -96,7 +170,16 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
             <MethodToggle value={method} onChange={changeMethod} />
           </div>
 
-          {m ? (
+          {!scored ? (
+            <>
+              <Unscored row={row} />
+              <div className="mt-6 text-[13px]">
+                <Link href={`/fund/${row.slug}/`} className="font-medium text-text hover:underline hover:underline-offset-4">
+                  What {row.name} owns now →
+                </Link>
+              </div>
+            </>
+          ) : m ? (
             <>
               <div className="mt-8 flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <span className="num text-[36px] font-medium leading-none tracking-[-0.03em] text-text sm:text-[44px]">{dollars(START_CASH * (1 + m.total_return))}</span>
@@ -107,10 +190,11 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
               <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
                 <span>
                   $10,000 copying <span className="text-text">{row.name}</span>, {date(m.start)} to {date(m.end)} ·{" "}
-                  <span className="num">{m.years.toFixed(1)}</span> years · <span className="num">{m.periods}</span> filings
+                  <span className="num">{m.years.toFixed(1)}</span> years
                 </span>
                 <StyleTag style={row.style} />
               </p>
+              <CoverageLine row={row} m={m} />
 
               <div className="mt-6">
                 {error && !curve ? (
