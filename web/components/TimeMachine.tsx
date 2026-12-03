@@ -43,7 +43,7 @@ export default function TimeMachine({ quarters, value, onChange, className }: {
         type="button"
         onClick={() => setPlaying((p) => !p)}
         aria-label={playing ? "Pause time machine" : "Play through every quarter"}
-        className="press flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white"
+        className="press flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent"
       >
         {playing ? (
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden><rect x="2" y="1.5" width="3" height="9" rx="1" fill="currentColor" /><rect x="7" y="1.5" width="3" height="9" rx="1" fill="currentColor" /></svg>

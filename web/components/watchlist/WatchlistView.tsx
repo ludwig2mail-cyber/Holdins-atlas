@@ -81,7 +81,7 @@ export default function WatchlistView({ funds }: { funds: WatchFund[] }) {
           Press <span className="font-medium text-text">Watch</span> on any fund or stock page to follow it here. You&apos;ll see what changed
           the moment a new filing lands.
           <span className="mt-5 flex flex-wrap justify-center gap-3">
-            <Link href="/funds/" className="press inline-flex h-10 items-center rounded-full bg-accent px-4 text-[14px] font-medium text-white hover:brightness-110">
+            <Link href="/funds/" className="press inline-flex h-10 items-center rounded-full bg-accent px-4 text-[14px] font-medium text-on-accent hover:brightness-110">
               Browse funds
             </Link>
             <Link href="/consensus/" className="press inline-flex h-10 items-center rounded-full border border-border px-4 text-[14px] font-medium text-text hover:border-border-strong">

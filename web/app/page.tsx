@@ -21,7 +21,7 @@ export default function Home() {
           something you can read in a minute: what they hold, what they changed, and where they agree.
         </p>
         <div className="hero-in mt-9 flex flex-wrap gap-3" style={{ ["--d" as string]: "150ms", ["--y" as string]: "6px" }}>
-          <Link href="/consensus/" className="press inline-flex h-11 items-center rounded-full bg-accent px-5 text-[14px] font-medium text-white hover:brightness-110">
+          <Link href="/consensus/" className="press inline-flex h-11 items-center rounded-full bg-accent px-5 text-[14px] font-medium text-on-accent hover:brightness-110">
             Explore the Consensus Board
           </Link>
           <Link href="/funds/" className="press inline-flex h-11 items-center rounded-full border border-border px-5 text-[14px] font-medium text-text hover:border-border-strong">

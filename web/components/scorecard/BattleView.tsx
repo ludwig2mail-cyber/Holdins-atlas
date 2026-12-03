@@ -183,7 +183,7 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
               setRun((r) => r + 1);
             }}
             aria-disabled={!mu || racing}
-            className="press inline-flex h-10 items-center rounded-full bg-accent px-5 text-[14px] font-medium text-white hover:brightness-110 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            className="press inline-flex h-10 items-center rounded-full bg-accent px-5 text-[14px] font-medium text-on-accent hover:brightness-110 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           >
             {racing ? "Racing…" : run > 0 ? "Race again" : "Start race"}
           </button>

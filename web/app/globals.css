@@ -15,6 +15,7 @@
   --faint: #6b727d;      /* decorative only, never body text */
   --accent: #4d8dff;
   --accent-soft: rgb(77 141 255 / 0.14);
+  --on-accent: #0b0d10; /* white on #4d8dff is 3.3:1; near-black is 6:1 */
   --buy: #19ad94;
   --buy-soft: rgb(25 173 148 / 0.15);
   --sell: #f05d4e;
@@ -40,6 +41,7 @@
   --faint: #8a919b;
   --accent: #2563eb;
   --accent-soft: rgb(37 99 235 / 0.1);
+  --on-accent: #ffffff;
   --buy: #0a7d67;
   --buy-soft: rgb(10 125 103 / 0.1);
   --sell: #cf3a2a;
@@ -62,6 +64,7 @@
   --color-faint: var(--faint);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
   --color-buy: var(--buy);
   --color-buy-soft: var(--buy-soft);
   --color-sell: var(--sell);

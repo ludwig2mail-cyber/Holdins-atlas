@@ -114,7 +114,7 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
             animate(el, { scale: 1 }, { type: "spring", bounce: 0.25, duration: 0.35 }),
           );
         }
-        if (streak > 0 && streak % 5 === 0) {
+        if (!calm && streak > 0 && streak % 5 === 0) {
           const r = el?.getBoundingClientRect();
           burst(r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : undefined);
         }
@@ -319,7 +319,7 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
                     ref={nextRef}
                     type="button"
                     onClick={(e) => advance(e.detail === 0)}
-                    className="press inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-medium text-white hover:brightness-110"
+                    className="press inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-medium text-on-accent hover:brightness-110"
                   >
                     Next portfolio
                     <span aria-hidden className="hidden text-[12px] opacity-70 sm:inline">

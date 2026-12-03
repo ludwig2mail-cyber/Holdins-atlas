@@ -2,7 +2,8 @@
 import { quarterLabel } from "@/lib/format";
 import type { Holding } from "@/lib/types";
 
-export const DEFAULT_PICK = ["berkshire-hathaway", "pershing-square"];
+// Two growth funds with real overlap, so the first view shows what Compare does.
+export const DEFAULT_PICK = ["tiger-global", "coatue"];
 export const MAX_FUNDS = 3;
 /** The export lists at most this many stock positions per fund and quarter. */
 export const LISTED_CAP = 250;
