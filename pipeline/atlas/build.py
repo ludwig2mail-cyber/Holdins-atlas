@@ -86,6 +86,17 @@ def consensus_split(holders: list[tuple[dict, dict]], price_ratio: float | None)
     return k if ok else 1.0
 
 
+def infer_splits(holders: dict[tuple, list], prices: dict[tuple, list[float]]) -> dict[tuple, float]:
+    """(sec_key, quarter) -> split factor, for securities without a price feed."""
+    out = {}
+    for (k, q), hs in holders.items():
+        pa, pb = prices.get((k, prev_quarter(q))), prices.get((k, q))
+        ratio = statistics.median(pa) / statistics.median(pb) if pa and pb else None
+        if (f := consensus_split(hs, ratio)) != 1.0:
+            out[(k, q)] = f
+    return out
+
+
 def by_key(stock: list[dict]) -> dict[str, dict]:
     """One entry per security, whatever SH/PRN labels its rows carry (filers flip them for the same CUSIP):
     shares = the SH count if any row is SH, else the principal amount; value and weight summed over all rows;
@@ -194,7 +205,7 @@ def build(con: sqlite3.Connection, funds: list[Fund]) -> None:
 
     # Securities without a price feed: decide splits per (security, quarter) across all funds holding it.
     holders: dict[tuple, list] = defaultdict(list)
-    for recs in books.values():
+    for fund_slug, recs in books.items():
         for (pq, _, a_map), (q, _, b_map) in itertools.pairwise(recs):
             if pq != prev_quarter(q):
                 continue
@@ -202,14 +213,9 @@ def build(con: sqlite3.Connection, funds: list[Fund]) -> None:
                 a = a_map.get(k)
                 if (a and a["basis"] == b["basis"] == "SH" and b["ticker"] not in splits.have_prices
                         and a["shares"] and b["shares"] and a["bvalue"] and b["bvalue"]):
-                    holders[(k, q)].append(({"shares": a["shares"], "value": a["bvalue"]},
+                    holders[(k, q)].append(({"shares": a["shares"], "value": a["bvalue"], "fund": fund_slug},
                                             {"shares": b["shares"], "value": b["bvalue"]}))
-    inferred = {}
-    for (k, q), hs in holders.items():
-        pa, pb = prices.get((k, prev_quarter(q))), prices.get((k, q))
-        ratio = statistics.median(pa) / statistics.median(pb) if pa and pb else None
-        if (f := consensus_split(hs, ratio)) != 1.0:
-            inferred[(k, q)] = f
+    inferred = infer_splits(holders, prices)
 
     for fund in funds:
         prev = None
