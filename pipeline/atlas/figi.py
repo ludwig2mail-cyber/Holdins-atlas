@@ -60,7 +60,8 @@ _ABBR = {"INDS": "INDUSTRIES", "INTL": "INTERNATIONAL", "TECHNOLOGIES": "TECHNOL
 
 
 def norm_name(n: str) -> str:
-    n = re.sub(r"/[A-Z]{2,4}/?", " ", (n or "").upper())  # SEC state suffixes like /DE/ or /ON/
+    n = re.sub(r"\s+-\s+[A-Z]{1,3}$", "", (n or "").upper())  # filer suffixes like "ROKU INC - US" or "- A"
+    n = re.sub(r"/[A-Z]{2,4}/?", " ", n)  # SEC state suffixes like /DE/ or /ON/
     n = re.sub(r"[^A-Z0-9 ]", " ", n)
     n = " ".join(_ABBR.get(w, w) for w in n.split())
     return " ".join(_SUFFIX.sub(" ", n).split())
@@ -131,17 +132,26 @@ def composite_ticker(m: dict | None) -> str | None:
 
 
 def _name_index() -> dict[str, str]:
-    """Normalised SEC company title -> ticker, only where the name is unambiguous."""
+    """Normalised SEC company title -> that company's primary ticker, where the name points to one company.
+
+    SEC's company_tickers.json lists each company's primary ticker first (BN before its preferreds BNH, BAMGF...).
+    """
     from .sectors import ticker_index
-    by: dict[str, set[str]] = {}
-    for t, (_, title) in ticker_index().items():
-        by.setdefault(norm_name(title), set()).add(t)
-    return {n: next(iter(ts)) for n, ts in by.items() if len(ts) == 1 and n}
+    primary: dict[int, str] = {}
+    ciks: dict[str, set[int]] = {}
+    for t, (cik, title) in ticker_index().items():
+        primary.setdefault(cik, t)
+        ciks.setdefault(norm_name(title), set()).add(cik)
+    return {n: primary[next(iter(cs))] for n, cs in ciks.items() if n and len(cs) == 1}
 
 
 def _write_securities(con: sqlite3.Connection, cache: dict) -> None:
-    issuers = {r[0]: (r[1], r[2] or "") for r in con.execute(
-        "SELECT cusip, issuer, MAX(UPPER(class)) FROM holdings GROUP BY cusip")}
+    # The most common spelling across filers (one filer's typo or "- US" suffix shouldn't name a company).
+    issuers: dict[str, tuple[str, str]] = {}
+    for cusip, issuer, cls, _ in con.execute("""
+            SELECT cusip, issuer, MAX(UPPER(class)) OVER (PARTITION BY cusip), COUNT(*) n
+            FROM holdings GROUP BY cusip, issuer ORDER BY cusip, n DESC"""):
+        issuers.setdefault(cusip, (issuer, cls or ""))
     existing = {r["cusip"]: dict(r) for r in con.execute("SELECT * FROM securities")}
     names = _name_index()
     rows = []
