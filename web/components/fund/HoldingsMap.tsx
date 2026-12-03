@@ -36,12 +36,12 @@ export function HoldingsMap({ fund, q, name }: { fund: Fund | undefined; q: stri
           <div className="flex h-[420px] items-center justify-center text-[13px] text-muted">No stock positions reported for {quarterLabel(tq)}.</div>
         )}
       </div>
-      <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-        {quarters.length > 1 ? (
-          <TimeMachine className="min-w-0 flex-1" quarters={quarters} value={tq} onChange={(v) => setLocal({ base: q, q: v })} />
-        ) : (
-          <Skeleton className="h-9 flex-1" />
-        )}
+      <div className="mt-5">
+        {!fund ? (
+          <Skeleton className="h-9" />
+        ) : quarters.length > 1 ? (
+          <TimeMachine quarters={quarters} value={tq} onChange={(v) => setLocal({ base: q, q: v })} />
+        ) : null}
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[12px] text-muted">
         <span>

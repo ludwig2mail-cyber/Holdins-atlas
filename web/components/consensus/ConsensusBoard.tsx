@@ -1,0 +1,255 @@
+"use client";
+// The Consensus Board: which stocks several tracked funds bought in the same quarter.
+// Quarter comes from the global selector (and the scrubber here); filters recount buyers client-side.
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useData } from "@/lib/data";
+import { confettiOnce } from "@/lib/delight";
+import { date, money, quarterLabel } from "@/lib/format";
+import { useQuarter } from "@/lib/state";
+import type { FundIndexEntry, QuarterFile } from "@/lib/types";
+import TimeMachine from "../TimeMachine";
+import { Card, DataNote, EmptyState, SectionHeading, Skeleton, Term, cx } from "../ui";
+import { ConsensusTable, type Origin } from "./ConsensusTable";
+import { DEFAULT_FILTERS, derive, label, type Derived, type Filters, type FundInfo } from "./compute";
+import { FilterBar } from "./Filters";
+
+const BubbleChart = dynamic(() => import("./BubbleChart"), { ssr: false, loading: () => <Skeleton className="h-[340px] sm:h-[440px]" /> });
+const NetworkGraph = dynamic(() => import("./NetworkGraph"), { ssr: false, loading: () => <Skeleton className="h-[440px] sm:h-[520px]" /> });
+
+const BIG = 10; // "10+ funds together" earns the one-time confetti
+const CONFETTI = "consensus-10";
+
+export default function ConsensusBoard() {
+  const router = useRouter();
+  const { quarter, quarters, setQuarter, meta } = useQuarter();
+  const { data: qf } = useData<QuarterFile>(`quarter/${quarter}.json`);
+  const { data: fundList } = useData<FundIndexEntry[]>("funds.json");
+
+  const funds = useMemo(
+    () => new Map<string, FundInfo>((fundList ?? []).map((f) => [f.slug, { slug: f.slug, name: f.name, style: f.style, initials: f.initials }])),
+    [fundList],
+  );
+
+  const [filters, setFiltersState] = useState<Filters>(DEFAULT_FILTERS);
+  const userFiltered = useRef(false);
+  const setFilters = (f: Filters) => {
+    userFiltered.current = true;
+    setFiltersState(f);
+  };
+
+  const rows = useMemo(() => (qf ? derive(qf.consensus, funds, filters) : []), [qf, funds, filters]);
+  const top15 = useMemo(() => rows.slice(0, 15), [rows]);
+  const sectors = useMemo(() => {
+    const s = new Set((qf?.consensus ?? []).map((r) => r.sec));
+    if (filters.sector) s.add(filters.sector);
+    return [...s].sort((a, b) => (a === "Unclassified" ? 1 : b === "Unclassified" ? -1 : a.localeCompare(b)));
+  }, [qf, filters.sector]);
+
+  // A filter the reader chose surfaced a stock bought by 10+ funds: celebrate once, ever.
+  useEffect(() => {
+    if (!userFiltered.current) return;
+    userFiltered.current = false;
+    if (rows.some((r) => r.buyers >= BIG)) confettiOnce(CONFETTI);
+  }, [rows]);
+
+  // expanded rows; value = animate the opening (false when opened from the keyboard)
+  const [open, setOpen] = useState<Map<string, boolean>>(() => new Map());
+  const toggleRow = (r: Derived, animate: boolean, at: Origin) => {
+    const opening = !open.has(r.k);
+    setOpen((m) => {
+      const next = new Map(m);
+      if (next.has(r.k)) next.delete(r.k);
+      else next.set(r.k, animate);
+      return next;
+    });
+    if (opening && r.buyers >= BIG) confettiOnce(CONFETTI, at);
+  };
+
+  const onPick = (r: Derived, at: Origin) => {
+    if (r.buyers >= BIG) confettiOnce(CONFETTI, at);
+    if (r.s) {
+      router.push(`/stock/${r.s}/`);
+      return;
+    }
+    // no stock page yet: open its row in the table instead
+    setOpen((m) => new Map(m).set(r.k, true));
+    requestAnimationFrame(() => {
+      const el = [...document.querySelectorAll<HTMLElement>(`[data-cons-key="${CSS.escape(r.k)}"]`)].find((x) => x.offsetParent !== null);
+      (el ?? document.getElementById("cons-table"))?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  };
+
+  const [showNet, setShowNet] = useState(false);
+
+  const firstQuarter = qf && qf.consensus.length === 0 && quarters.indexOf(qf.q) === 0;
+  const filtered = filters.styles.length > 0 || filters.newOnly;
+  const big = rows.filter((r) => r.buyers >= BIG).length;
+
+  return (
+    <>
+      {/* 1. Quarter + filters */}
+      <Card as="section" aria-label="Quarter and filters" className="mb-12 p-4 sm:p-5">
+        <TimeMachine quarters={quarters} value={quarter} onChange={setQuarter} />
+        <div className="my-4 h-px bg-border" />
+        <FilterBar value={filters} onChange={setFilters} sectors={sectors} />
+      </Card>
+
+      {/* 2. Bubble chart */}
+      <section aria-labelledby="cons-chart" className="mb-16">
+        <SectionHeading
+          id="cons-chart"
+          title={`Where the funds agreed in ${quarterLabel(quarter)}`}
+          sub={qf ? <Lead rows={rows} filtered={filtered} /> : <Skeleton className="h-4 w-72" />}
+          right={qf && rows.length > 0 ? (
+            <div className="num text-[13px] text-muted">
+              <span className="text-text">{rows.length}</span> stock{rows.length === 1 ? "" : "s"}
+              {big > 0 && <> · <span className="text-text">{big}</span> bought by {BIG}+ funds</>}
+            </div>
+          ) : undefined}
+        />
+        <Card className="p-4 sm:p-6">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[12px] text-muted">
+            <span>$ added this quarter</span>
+            <span className="flex items-center gap-2">
+              <span aria-hidden className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-full bg-accent opacity-55" />
+                <span className="inline-block h-3.5 w-3.5 rounded-full bg-accent opacity-55" />
+              </span>
+              Size = funds holding at quarter end
+            </span>
+          </div>
+          <div className="relative">
+            {qf ? (
+              <BubbleChart
+                rows={rows}
+                funds={funds}
+                fundsTracked={meta.fundsTracked}
+                onPick={onPick}
+                ariaLabel={chartLabel(rows, quarter)}
+              />
+            ) : (
+              <Skeleton className="h-[340px] sm:h-[440px]" />
+            )}
+            {qf && rows.length === 0 && (
+              <div className="absolute inset-0 flex items-center justify-center p-6">
+                <div className="max-w-sm rounded-[14px] border border-border bg-surface px-5 py-4 text-center">
+                  <div className="text-[15px] font-medium text-text">{firstQuarter ? "Nothing to compare yet" : "No stocks match these filters"}</div>
+                  <div className="mt-1 text-[13px] text-muted">
+                    {firstQuarter
+                      ? `${quarterLabel(quarter)} is the first quarter on record, so there is no earlier filing to measure buying against.`
+                      : "Try fewer funds, more styles or another sector."}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-[12px] text-muted">
+            <span className="hidden sm:inline">Hover for details · click a bubble to open the stock</span>
+            <span className="sm:hidden">Tap a bubble for details</span>
+            <span>Funds buying →</span>
+          </div>
+        </Card>
+      </section>
+
+      {/* 3. Ranked table */}
+      <section id="cons-table" aria-labelledby="cons-rank" className="mb-16 scroll-mt-24">
+        <SectionHeading
+          id="cons-rank"
+          title="Ranked by agreement"
+          sub="Most funds buying first, then dollars added. Open a row to see who bought."
+          right={
+            <div className="flex items-center gap-4 text-[12px] text-muted" aria-hidden>
+              <span className="flex items-center gap-1.5"><span className="h-[7px] w-[7px] rounded-full bg-accent" />✦ New position</span>
+              <span className="flex items-center gap-1.5"><span className="h-[7px] w-[7px] rounded-full bg-buy" />▲ Added shares</span>
+            </div>
+          }
+        />
+        {!qf || !fundList ? (
+          <Card className="divide-y divide-border">
+            {Array.from({ length: 8 }, (_, i) => <div key={i} className="px-5 py-4"><Skeleton className="h-6" /></div>)}
+          </Card>
+        ) : rows.length === 0 ? (
+          firstQuarter ? (
+            <EmptyState title="Nothing to compare yet">
+              Buying is measured against the previous quarter, and {quarterLabel(quarter)} is the first one on record. Step forward a quarter to see the board.
+            </EmptyState>
+          ) : (
+            <EmptyState title="No funds agree on this yet — you might be early">
+              No stock was bought by {filters.minFunds}+ of the selected funds this quarter.{" "}
+              <button type="button" onClick={() => setFilters(DEFAULT_FILTERS)} className="font-medium text-text underline underline-offset-4">Reset filters</button>
+            </EmptyState>
+          )
+        ) : (
+          <ConsensusTable rows={rows} funds={funds} open={open} onToggle={toggleRow} />
+        )}
+      </section>
+
+      {/* 4. Optional network */}
+      <section aria-labelledby="cons-net" className="mb-16">
+        <SectionHeading
+          id="cons-net"
+          title="Who agrees with whom"
+          sub="The 15 broadest consensus stocks and the funds that bought them. Hover a node to highlight its links."
+          right={
+            <button type="button" aria-expanded={showNet} aria-controls="cons-net-panel" onClick={() => setShowNet((s) => !s)}
+              className={cx("press inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[13px] font-medium",
+                showNet ? "border-border-strong bg-surface-2 text-text" : "border-border text-text hover:border-border-strong")}>
+              {showNet ? "Hide network" : "Show fund ↔ stock network"}
+            </button>
+          }
+        />
+        {showNet && (
+          <Card id="cons-net-panel" className="p-2 sm:p-4">
+            {top15.length > 0 ? (
+              <NetworkGraph rows={top15} funds={funds} />
+            ) : (
+              <div className="px-4 py-12 text-center text-[13px] text-muted">No consensus stocks to connect under these filters.</div>
+            )}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-3 pb-2 text-[12px] text-muted">
+              <span className="flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-2.5 rounded-full bg-accent" />Stock (size = funds buying)</span>
+              <span className="flex items-center gap-1.5"><span aria-hidden className="h-2 w-2 rounded-full border border-muted bg-surface-3" />Fund</span>
+              <span>Click a node to open it</span>
+            </div>
+          </Card>
+        )}
+      </section>
+
+      {/* 5. Provenance */}
+      <footer className="space-y-2 border-t border-border pt-6">
+        <DataNote
+          quarter={quarter}
+          extra={qf ? <>{qf.filed} of {meta.fundsTracked} funds filed · <Term term="filing deadline">deadline</Term> {date(qf.deadline)}</> : undefined}
+        />
+        <p className="text-[12px] text-muted">
+          A buy = new position or added shares vs the previous quarter (split-adjusted). <Term term="options">Options</Term> excluded.
+          The board covers the 200 stocks bought by the most tracked funds each quarter; style and new-position filters recount buyers within that list.
+          Historical data, not investment advice.
+        </p>
+      </footer>
+    </>
+  );
+}
+
+function Lead({ rows, filtered }: { rows: Derived[]; filtered: boolean }) {
+  if (!rows.length) return <>No stock cleared the filters this quarter.</>;
+  const n = rows[0].buyers;
+  const tied = rows.filter((r) => r.buyers === n);
+  const who = filtered ? "of the selected funds" : "tracked funds";
+  const name = (r: Derived) => (r.t ? `${r.n} (${r.t})` : r.n);
+  if (tied.length === 1) {
+    return <>{n} {who} bought <span className="text-text">{name(tied[0])}</span>, adding {money(tied[0].added)}: the broadest agreement of the quarter.</>;
+  }
+  if (tied.length <= 3) {
+    const names = tied.map(name);
+    return <>{n} {who} each bought <span className="text-text">{names.slice(0, -1).join(", ")} and {names[names.length - 1]}</span>: the broadest agreement of the quarter.</>;
+  }
+  return <>{tied.length} stocks were each bought by {n} {who}, led by <span className="text-text">{name(tied[0])}</span> ({money(tied[0].added)} added).</>;
+}
+
+function chartLabel(rows: Derived[], q: string): string {
+  if (!rows.length) return `Consensus bubble chart for ${quarterLabel(q)}: no stocks match.`;
+  const top = rows.slice(0, 3).map((r) => `${label(r, 30)} (${r.buyers} funds, ${money(r.added)})`).join("; ");
+  return `Bubble chart of ${rows.length} stocks bought by several funds in ${quarterLabel(q)}, by funds buying and dollars added. Top: ${top}. The table below lists every stock.`;
+}

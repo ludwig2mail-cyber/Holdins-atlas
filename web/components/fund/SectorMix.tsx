@@ -35,7 +35,7 @@ export function SectorMix({ sectors, loading, q }: { sectors: Record<string, num
       </div>
       <p className="mt-3 text-[12px] text-muted">
         Sectors from SEC SIC codes; S&amp;P 500 from <Term term="SPY">SPY</Term>&apos;s N-PORT filing
-        {spx ? <> (holdings as of {date(spx.period)}, used for every quarter)</> : null}. &ldquo;Unclassified&rdquo; covers funds, ETFs and issuers without a usable code.
+        {spx ? <> (holdings as of {date(spx.period)}, used for every quarter)</> : null}. &ldquo;Unclassified&rdquo; means no sector is on record for that holding yet.
       </p>
     </section>
   );

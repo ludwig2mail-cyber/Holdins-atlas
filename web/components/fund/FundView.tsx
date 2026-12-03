@@ -107,7 +107,7 @@ function FundHeader({ entry, fq, fund }: { entry: FundIndexEntry; fq: FundQuarte
         right={
           <div className="flex items-center gap-2">
             <StarButton kind="funds" id={entry.slug} label={entry.name} />
-            {top5 && <ShareButton target={shareRef} filename={`${entry.slug}-${fq.q}`} className="h-9" />}
+            {top5 && <ShareButton target={shareRef} filename={`${entry.slug}-${fq.q}`} />}
           </div>
         }
       />

@@ -170,7 +170,7 @@ export function MovesTable({ detail, q, prevQ }: { detail: FundQuarterDetail | u
                       </td>
                       <td className="px-4 py-3 pr-5 text-right">
                         <div className="num text-text">{pct(m.wa, 2)}</div>
-                        <div className="num text-[11px] text-muted">was {pct(m.wb, 2)}</div>
+                        <div className="num text-[11px] text-muted">{m.wb > 0 ? <>was {pct(m.wb, 2)}</> : "new position"}</div>
                       </td>
                     </tr>
                   ))}
