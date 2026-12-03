@@ -68,7 +68,8 @@ def norm_name(n: str) -> str:
 
 
 def display_ticker(t: str) -> str:
-    return t.replace("/", ".").replace(" ", "").upper()
+    """'BRK/B' -> 'BRK.B'; drops OpenFIGI's marker '*' ('QRVO*') so the ticker matches prices and SEC's list."""
+    return re.sub(r"[\s*]+", "", t.replace("/", ".")).upper()
 
 
 def relevant_cusips(con: sqlite3.Connection) -> list[str]:
@@ -124,7 +125,11 @@ _COMPOSITE = {"XS", "X9", "X2", "EO", "ER", "EU", "B1"}
 
 
 def composite_ticker(m: dict | None) -> str | None:
-    """Bloomberg multi-currency composites (e.g. TWTRUSD on XS) carry the delisted US ticker plus a currency."""
+    """Bloomberg multi-currency composites (e.g. TWTRUSD on XS) carry the delisted US ticker plus a currency;
+    Mexico's exchange lists US stocks as the US ticker plus '*' (ROKU*)."""
+    if m and m.get("exchCode") in ("MM", "MF", "MU"):
+        t = re.fullmatch(r"([A-Z]{1,5})\*", m.get("ticker") or "")
+        return t and t.group(1)
     if not m or m.get("exchCode") not in _COMPOSITE:
         return None
     t = re.fullmatch(r"([A-Z]{1,5})(USD|EUR|GBP|CHF)", m.get("ticker") or "")

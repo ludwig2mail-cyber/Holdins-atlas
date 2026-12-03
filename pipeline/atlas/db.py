@@ -63,4 +63,8 @@ def connect(path: Path = DB_PATH) -> sqlite3.Connection:
     con = sqlite3.connect(path)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    # Tickers mapped before figi.display_ticker dropped OpenFIGI's '*' marker ('QRVO*')
+    for t in ("securities", "holdings"):
+        con.execute(f"UPDATE {t} SET ticker = NULLIF(REPLACE(REPLACE(ticker, '*', ''), ' ', ''), '') WHERE ticker GLOB '*[* ]*'")
+    con.commit()
     return con

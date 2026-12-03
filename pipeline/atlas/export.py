@@ -17,7 +17,6 @@ from .config import WEB_DATA, Fund
 from .edgar import filing_deadline, quarter_end
 
 log = logging.getLogger("atlas.export")
-CONSENSUS_FULL = 300  # broadest consensus rows exported with full per-fund detail
 
 KEEP_UPPER = {"LLC", "LP", "ETF", "PLC", "NV", "SA", "AG", "ADR", "REIT", "II", "III", "IV", "USA", "US", "SE",
               "AB", "ASA", "N.V.", "S.A.", "L.P.", "AI", "IT", "CL", "SPDR", "TR", "BHD", "SPA", "AS", "NA"}
@@ -91,13 +90,10 @@ def merge_positions(rows) -> list[dict]:
     return sorted(out.values(), key=lambda p: -p["value_usd"])
 
 
-def consensus_board(consensus: list[dict], full: int = CONSENSUS_FULL) -> list[dict]:
-    """Every row with 2+ buyers (ranked), so the board's style / sector / new-only filters re-rank the full set.
-    Past the broadest `full` rows only what the board filters on is kept per fund (f, c, vd): no seller
-    list (the sellers count stays) and no weight-after, to keep the quarter file small."""
-    rows = [c for c in consensus if c["buyers"] >= 2]
-    return rows[:full] + [{**c, "by": [{"f": b["f"], "c": b["c"], "vd": b["vd"]} for b in c["by"]], "sb": []}
-                          for c in rows[full:]]
+def consensus_board(consensus: list[dict]) -> list[dict]:
+    """Every row with 2+ buyers (ranked), with every buyer and seller in full: the board's style / sector /
+    new-only filters re-rank the whole set and count a style's sellers from `sb`, and shows each buyer's weight."""
+    return [c for c in consensus if c["buyers"] >= 2]
 
 
 def initials(name: str) -> str:
@@ -339,7 +335,7 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
                               "buyers": len(v["buyers"]), "newBuyers": v["new"], "sellers": len(v["sellers"]),
                               "holders": len(holders.get(k, ())), "added": r0(v["added"]), "sold": r0(v["sold"]),
                               "by": sorted(v["buyers"], key=lambda b: -(b["vd"] or 0)),
-                              "sb": sorted(v["sellers"], key=lambda b: (b["vd"] or 0))[:12]})
+                              "sb": sorted(v["sellers"], key=lambda b: (b["vd"] or 0))})
         consensus.sort(key=lambda c: (-c["buyers"], -(c["added"] or 0)))
         net = sorted([c for c in consensus if not c["etf"]], key=lambda c: -((c["added"] or 0) - (c["sold"] or 0)))
 

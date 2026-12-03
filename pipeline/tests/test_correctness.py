@@ -157,6 +157,7 @@ def test_ticker_mapping_rules():
     assert composite_ticker({"ticker": "TWTRUSD", "exchCode": "XS"}) == "TWTR"
     assert composite_ticker({"ticker": "ZEN1EUR", "exchCode": "XS"}) is None
     assert composite_ticker({"ticker": "K7X", "exchCode": "GR"}) is None
+    assert composite_ticker({"ticker": "ROKU*", "exchCode": "MM"}) == "ROKU"
     assert norm_name("BROOKFIELD Corp /ON/") == norm_name("BROOKFIELD CORP") == "BROOKFIELD"
     assert norm_name("TEVA PHARMACEUTICAL INDS LTD") == norm_name("TEVA PHARMACEUTICAL INDUSTRIES LTD")
 
@@ -215,7 +216,7 @@ def _entry(shares, value, basis="SH", ticker=None):
 
 def test_build_spinoff_adjustments_are_not_splits():
     from atlas.build import clean_split
-    for r in (2, 3, 4, 0.5, 1 / 3, 1.5, 1.25, 2 / 3, 1.333, 20, 50, 0.125, 0.2):
+    for r in (2, 3, 4, 0.5, 1 / 3, 1.5, 1.25, 2 / 3, 4 / 3, 20, 50, 0.125, 0.2):
         assert clean_split(r), r
     for r in (1.281, 1.253, 1.196, 1.128, 1.054, 1.048, 1.324, 1.323, 0.947, 1.973, 1.0):
         assert not clean_split(r), r
@@ -255,18 +256,19 @@ def test_build_sh_prn_flip_is_one_change_by_value():
     # de-shaw DEXCOM note: 2023Q1 PRN 97.4M ($275.6M), 2023Q2 labelled SH 107.3M ($334.6M), 2023Q3 PRN 10M ($23.4M)
     q1, q2, q3 = (by_key([r("PRN", 97_404_000, 275_584_148)]), by_key([r("SH", 107_304_000, 334_555_845)]),
                   by_key([r("PRN", 10_000_000, 23_351_070)]))
-    for a, b, want, vd in ((q1, q2, "ADD", 58_971_697), (q2, q3, "TRIM", -311_204_775)):
+    # compared by count (9.9M more notes at $3.118; 97.3M fewer at $2.335), not by the change in market value
+    for a, b, want, vd in ((q1, q2, "ADD", 30_866_537), (q2, q3, "TRIM", -227_215_252)):
         out = diff(a, b, {})
         assert list(out) == ["CUSIP:252131AH0"]
-        assert out["CUSIP:252131AH0"][0] == want and out["CUSIP:252131AH0"][3] == vd
-    assert diff(q1, by_key([r("SH", 107_304_000, 275_584_148 * 1.001)]), {})["CUSIP:252131AH0"][0] == "HOLD"
+        assert out["CUSIP:252131AH0"][0] == want and abs(out["CUSIP:252131AH0"][3] - vd) < 1
+    assert diff(q1, by_key([r("SH", 97_404_000, 300_000_000)]), {})["CUSIP:252131AH0"][:4] == ("HOLD", 97_404_000, 97_404_000, 0)
     # SH and PRN rows of one security in one quarter (tudor BMY + CVR) are one entry, priced from the SH rows only
     both = by_key([r("SH", 14_868, 1_145_000), r("PRN", 2_264_818, 3_737_000)])
     (e,) = both.values()
     assert e["basis"] == "SH" and e["shares"] == 14_868 and e["value"] == 4_882_000 and e["bvalue"] == 1_145_000
     out = diff(both, by_key([r("SH", 10_718, 762_000)]), {})
-    assert len(out) == 1 and out["CUSIP:252131AH0"][0] == "TRIM"
-    assert abs(out["CUSIP:252131AH0"][3] - (10_718 - 14_868) * 762_000 / 10_718) < 1
+    assert len(out) == 1 and out["CUSIP:252131AH0"][0] == "TRIM"  # the PRN line's exit is in the value delta too
+    assert abs(out["CUSIP:252131AH0"][3] - ((10_718 - 14_868) * 762_000 / 10_718 - 3_737_000)) < 1
 
 
 def test_build_one_change_per_security(con):
@@ -364,10 +366,9 @@ def test_score_export_consensus_keeps_every_row_with_two_buyers():
     by = lambda n: [{"f": f"f{i}", "c": "NEW", "vd": 100 - i, "wa": 0.01} for i in range(n)]
     rows = [{"k": f"K{i}", "buyers": b, "by": by(b), "sb": [{"f": "x", "c": "EXIT", "vd": -1}], "sellers": 1}
             for i, b in enumerate([9, 5, 3, 2, 2, 1])]
-    out = consensus_board(rows, full=2)
+    out = consensus_board(rows)
     assert [r["k"] for r in out] == ["K0", "K1", "K2", "K3", "K4"]  # nothing with 2+ buyers is cut
-    assert out[0]["sb"] and out[0]["by"][0]["wa"] == 0.01
-    assert out[3]["sb"] == [] and out[3]["sellers"] == 1 and out[3]["by"] == [{"f": "f0", "c": "NEW", "vd": 100}, {"f": "f1", "c": "NEW", "vd": 99}]
+    assert all(r["sb"] and r["by"][0]["wa"] == 0.01 for r in out)  # every row keeps its sellers and weights
 
 
 def test_score_export_figi_marker_stripped_from_keys():
@@ -402,3 +403,85 @@ def test_integ_scorecard_reads_every_merged_chain_cik():
                 ("f", "2025Q2", "2025-06-30", 1, "a1,a1A,a2", None, None, 0, 0, 0, 0, 0, 0))
     (filed, q, top), = rebalance_events(con, "f")
     assert (filed, q) == ("2025-08-15", "2025Q2") and top == [("CUSIP:B", 8_700), ("CUSIP:HHH", 1_900)]
+
+
+# ---------------- repair: verifier follow-ups (synthetic) ----------------
+
+def test_repair_index_fund_split_survives_a_trading_holder():
+    from atlas.build import consensus_split, is_index_fund
+    pos = lambda s, px: {"shares": s, "value": s * px}
+    assert is_index_fund("SCHWAB STRATEGIC TR US BRD MKT ETF") and is_index_fund("ISHARES TR CORE HIGH DV ETF")
+    assert not is_index_fund("PROSHARES TR ULTRAPRO QQQ") and not is_index_fund("DIREXION SHS ETF TR DAILY FTSE CHINA")
+    assert not is_index_fund("UNDER ARMOUR INC CL A") and not is_index_fund("TEXAS PAC LD TR SUB CTF PROP I T")
+    # Schwab US Broad Market ETF, 3:1 in Oct 2024: $66.52 -> $22.70 for every holder; aqr 87,009 -> 272,916,
+    # tudor 102,710 -> 166,777 (it also sold). The 2/3 rule alone misses it.
+    schb = [(pos(87_009, 66.52), pos(272_916, 22.70)), (pos(102_710, 66.52), pos(166_777, 22.70))]
+    assert consensus_split(schb, 66.52 / 22.70) == 1.0
+    assert consensus_split(schb, 66.52 / 22.70, index_fund=True) == 3
+    # one holder, 2:1, price and count each a few % off k (Schwab small cap: $51.50 -> $25.86, 49,296 -> 101,958)
+    assert consensus_split([(pos(49_296, 51.50), pos(101_958, 25.86))], 51.50 / 25.86, index_fund=True) == 2
+    # a holder that kept its count says there was no split, even for an index fund
+    assert consensus_split(schb + [(pos(5_000, 66.52), pos(5_000, 22.70))], 66.52 / 22.70, index_fund=True) == 1.0
+    # an index fund whose price did not move by k
+    assert consensus_split(schb, 1.3, index_fund=True) == 1.0
+
+
+def test_repair_mtch_separation_adjustment_is_not_a_split():
+    from atlas.build import clean_split
+    assert not clean_split(3.502)  # IAC / Match separation, 2020-07-01: holders kept 1 share for 1
+    assert clean_split(3.5) and clean_split(7 / 2) and clean_split(1.5) and clean_split(0.125)
+
+
+def test_repair_sh_prn_flip_compares_counts_in_one_unit():
+    from atlas.build import by_key, diff
+    r = lambda st, sh, v: {"sec_key": "K", "cusip": "C", "ticker": None, "issuer": "X", "share_type": st,
+                           "shares": sh, "value": v, "weight": 0.1}
+    one = lambda a, b: diff(by_key([a]), by_key([b]), {})["K"]
+    # oaktree Weatherford 2021Q4: 6,264,319 PRN ($123.2M) -> 6,108,916 SH ($169.3M) is a 2.5% sale, not +$46M
+    ct, sb, sa, vd, _ = one(r("PRN", 6_264_319, 123_219_000), r("SH", 6_108_916, 169_339_000))
+    assert ct == "TRIM" and abs(vd - (6_108_916 - 6_264_319) * 169_339_000 / 6_108_916) < 1
+    # tudor 2026Q3: the same 33M of notes relabelled is no trade, whatever the price did
+    assert one(r("SH", 33_000_000, 41_982_600), r("PRN", 33_000_000, 52_158_150))[:4] == ("HOLD", 33_000_000, 33_000_000, 0)
+    assert one(r("SH", 218_384, 321_000), r("PRN", 218_384, 4_000))[0] == "HOLD"  # value collapsed, count unchanged
+    # millennium 2023Q2: 42,150 bonds of $1,000 then $15M principal -> a TRIM from $42.15M, shares in one unit
+    ct, sb, sa, vd, f = one(r("SH", 42_150, 40_271_000), r("PRN", 15_000_000, 14_576_593))
+    assert (ct, sb, sa, f) == ("TRIM", 42_150_000, 15_000_000, 1.0) and vd < 0
+    ct, sb, sa, vd, _ = one(r("SH", 52_000, 58_224_000), r("PRN", 100_800_000, 139_426_112))
+    assert (ct, sb) == ("ADD", 52_000_000) and (sa - sb) / sb > 0 and vd > 0
+
+
+def test_repair_prn_line_counts_in_buys_and_sells():
+    """tudor BMY 2022Q4: the SH line grew (+$21.5M) while the CVR's PRN line ($4.19M) was sold: both are flows."""
+    from atlas.build import build
+    from atlas.config import Fund
+    from atlas.db import SCHEMA
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    con.executescript(SCHEMA)
+    books = {"2022Q3": [("SH", 10_718, 762_000), ("PRN", 2_264_818, 4_190_000)], "2022Q4": [("SH", 277_869, 22_313_000)]}
+    for i, (q, rows) in enumerate(books.items()):
+        acc = f"a{i}"
+        con.execute("INSERT INTO filings VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (acc, 1, "tudor", None, q, f"2023-0{i + 1}-14", "13F-HR", 0, None, "13F HOLDINGS REPORT", 0, None, 0, 1, 3))
+        con.executemany("INSERT INTO holdings VALUES (?,?,?,?,?,?,?,?,?)",
+                        [(acc, "110122108", None, "BMY", "COM", sh, st, v, None) for st, sh, v in rows]
+                        + [(acc, "OTHER0000", None, "Y", "COM", 1000, "SH", 10_000_000, None)])
+    build(con, [Fund(slug="tudor", name="T", cik=1, manager="m", style="macro", description="d")])
+    (c,) = con.execute("SELECT * FROM quarter_changes WHERE quarter='2022Q4' AND sec_key='CUSIP:110122108'").fetchall()
+    buy = (277_869 - 10_718) * 22_313_000 / 277_869
+    assert c["change_type"] == "ADD" and abs(c["value_delta"] - (buy - 4_190_000)) < 1
+    to = con.execute("SELECT turnover FROM fund_quarters WHERE quarter='2022Q4'").fetchone()[0]
+    assert abs(to - 4_190_000 / ((14_952_000 + 32_313_000) / 2)) < 1e-9  # the sale is a sell, not netted away
+
+
+def test_repair_figi_marker_never_reaches_the_db(tmp_path):
+    from atlas.db import connect
+    from atlas.figi import display_ticker
+    assert display_ticker("QRVO*") == "QRVO" and display_ticker("BRK/B") == "BRK.B" and display_ticker("roku *") == "ROKU"
+    con = connect(tmp_path / "a.db")
+    con.executemany("INSERT INTO securities (cusip, ticker) VALUES (?, ?)", [("74736K101", "QRVO*"), ("X", "*"), ("037833100", "AAPL")])
+    con.execute("INSERT INTO holdings (accession_no, cusip, ticker) VALUES ('a', '74736K101', 'QRVO*')")
+    con.commit()
+    con = connect(tmp_path / "a.db")  # mapped before the fix: normalised on open, so prices/sectors/build see 'QRVO'
+    assert dict(con.execute("SELECT cusip, ticker FROM securities").fetchall()) == {"74736K101": "QRVO", "X": None, "037833100": "AAPL"}
+    assert con.execute("SELECT ticker FROM holdings").fetchone()[0] == "QRVO"

@@ -4,6 +4,8 @@ from __future__ import annotations
 import bisect
 import itertools
 import logging
+import math
+import re
 import sqlite3
 import statistics
 from collections import defaultdict
@@ -15,6 +17,10 @@ from .ingest import effective_portfolios
 log = logging.getLogger("atlas.build")
 HOLD_TOLERANCE = 0.005  # share changes under 0.5% (rounding, cash-in-lieu after splits) count as HOLD
 SPLIT_RATIOS = [2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50]
+# Plain index ETFs (not leveraged, inverse, crypto or commodity products) never halve or double in a quarter.
+INDEX_FUND = re.compile(r"\bETF\b|ISHARES|SPDR|SELECT SECTOR|VANGUARD|SCHWAB STRATEGIC|EXCH(ANGE|NG)? TRADED")
+NOT_INDEX = re.compile(r"PROSHARES|DIREXION|GRANITESHARES|TIDAL|T REX|TRADR|LEVERAGE|ULTRA|\b[23]X\b|INVERSE|SHORT|BEAR|BULL"
+                       r"|DAILY|BITCOIN|ETHER|CRYPTO|VIX|VOLATIL|YIELDMAX|OIL|GAS|GOLD|SILVER|PALLADIUM|PLATINUM|URANIUM|RUSSIA")
 
 
 def prev_quarter(q: str) -> str:
@@ -24,9 +30,10 @@ def prev_quarter(q: str) -> str:
 
 def clean_split(r: float) -> bool:
     """Yahoo also reports spin-off price adjustments as splits (GE 1.281, DHR 1.128) though no share count changed.
-    Real splits are p:q with small integers (3:2, 5:4) or n:1 / 1:n of any size (AMZN 20:1)."""
+    Real splits are p:q with small integers (3:2, 5:4) or n:1 / 1:n of any size (AMZN 20:1). Ratios are stored as
+    numerator / denominator, so a real one is exact; MTCH 3.502 (the IAC separation) is not 7:2."""
     x = max(r, 1 / r) if r > 0 else 0
-    return any(p > q and (p <= 10 or q == 1) and abs(x * q / p - 1) < 1e-3 for q in range(1, 11) for p in [round(x * q)])
+    return any(p > q and (p <= 10 or q == 1) and abs(x * q / p - 1) < 1e-9 for q in range(1, 11) for p in [round(x * q)])
 
 
 class Splits:
@@ -65,18 +72,27 @@ def inferred_split(prev: dict, cur: dict) -> float:
     return 1.0
 
 
-def consensus_split(holders: list[tuple[dict, dict]], price_ratio: float | None) -> float:
+def is_index_fund(name: str) -> bool:
+    return bool(INDEX_FUND.search(name.upper())) and not NOT_INDEX.search(name.upper())
+
+
+def consensus_split(holders: list[tuple[dict, dict]], price_ratio: float | None, index_fund: bool = False) -> float:
     """Split factor for one security and quarter from every fund that held it (in shares) in both quarters.
 
-    A fund doubling down after a 50% drop looks like a 2:1 split on its own; a real split moves every
-    holder's share count, so most holders must agree and the price across all holders must move too.
+    A fund doubling down after a 50% drop looks like a 2:1 split on its own (quant books do it all the time:
+    Under Armour 2022Q2, Boyd Gaming 2020Q1), so most holders must agree and the price across all holders must
+    move too. A plain index fund cannot drop 50% in a quarter, so there the price move is the evidence and one
+    holder that moved by k confirms the ratio, unless another holder kept its count (Schwab ETFs, Oct 2024).
     """
     cands = [k for a, b in holders if (k := inferred_split(a, b)) != 1.0]
     if not cands:
         return 1.0
     k = max(set(cands), key=cands.count)
     s = [b["shares"] / a["shares"] for a, b in holders]
-    if len(holders) == 1:
+    if index_fund:
+        ok = (price_ratio is not None and abs(price_ratio / k - 1) < 0.05
+              and not any(abs(x - 1) < 0.10 for x in s))
+    elif len(holders) == 1:
         (a, b), = holders
         p = (a["value"] / a["shares"]) / (b["value"] / b["shares"])
         ok = abs(p / k - 1) < 0.02 and abs(s[0] / k - 1) < 0.02
@@ -86,13 +102,14 @@ def consensus_split(holders: list[tuple[dict, dict]], price_ratio: float | None)
     return k if ok else 1.0
 
 
-def infer_splits(holders: dict[tuple, list], prices: dict[tuple, list[float]]) -> dict[tuple, float]:
+def infer_splits(holders: dict[tuple, list], prices: dict[tuple, list[float]],
+                 index_funds: set[str] = frozenset()) -> dict[tuple, float]:
     """(sec_key, quarter) -> split factor, for securities without a price feed."""
     out = {}
     for (k, q), hs in holders.items():
         pa, pb = prices.get((k, prev_quarter(q))), prices.get((k, q))
         ratio = statistics.median(pa) / statistics.median(pb) if pa and pb else None
-        if (f := consensus_split(hs, ratio)) != 1.0:
+        if (f := consensus_split(hs, ratio, k in index_funds)) != 1.0:
             out[(k, q)] = f
     return out
 
@@ -110,18 +127,31 @@ def by_key(stock: list[dict]) -> dict[str, dict]:
         brows = [r for r in rows if r["share_type"] == basis]
         ref = max(brows, key=lambda r: r["value"])
         out[key] = {"sec_key": key, "cusip": ref["cusip"], "ticker": ref["ticker"], "issuer": ref["issuer"],
-                    "basis": basis, "shares": sum(r["shares"] for r in brows), "bvalue": sum(r["value"] for r in brows),
+                    "class": ref.get("class"), "basis": basis, "shares": sum(r["shares"] for r in brows), "bvalue": sum(r["value"] for r in brows),
                     "value": sum(r["value"] for r in rows), "weight": sum(r["weight"] or 0 for r in rows)}
     return out
 
 
+def other_lines(a: dict | None, b: dict | None) -> float:
+    """Value change of a security's lines outside its share basis (a PRN line next to SH lines)."""
+    return (b["value"] - b["bvalue"]) - (a["value"] - a["bvalue"]) if a and b else 0.0
+
+
 def compare(a: dict | None, b: dict | None, factor: float = 1.0) -> tuple[str, float, float, float] | None:
     """(change_type, shares_before split-adjusted, shares_after, value_delta) for one security, or None."""
+    other = other_lines(a, b)
     if a and b and a["basis"] != b["basis"]:
-        # SH one quarter, principal amount the other: the counts are in different units, so compare value
-        rel = (b["value"] - a["value"]) / a["value"] if a["value"] else 1.0
-        ctype = "HOLD" if abs(rel) < HOLD_TOLERANCE else "ADD" if rel > 0 else "TRIM"
-        return ctype, a["shares"], b["shares"], b["value"] - a["value"]
+        # Filers relabel one holding SH one quarter and PRN the next. Mostly the same unit (DEXCOM notes 97.4M ->
+        # 107.3M); some count bonds by the $1,000 piece (52,000 SH, then $100.8M PRN). Put the old count in the new
+        # unit: whichever of 1 or the power of ten between the implied prices leaves the smaller trade.
+        if not (a["shares"] and b["shares"] and a["bvalue"] and b["bvalue"]):
+            rel = (b["value"] - a["value"]) / a["value"] if a["value"] else 1.0
+            ctype = "HOLD" if abs(rel) < HOLD_TOLERANCE else "ADD" if rel > 0 else "TRIM"
+            return ctype, a["shares"], b["shares"], b["value"] - a["value"]
+        p = (a["bvalue"] / a["shares"]) / (b["bvalue"] / b["shares"])
+        unit = min((1.0, 10.0 ** round(math.log10(p))), key=lambda u: abs(math.log(b["shares"] / (a["shares"] * u))))
+        sb, sa = a["shares"] * unit, b["shares"]
+        return classify(sb, sa), sb, sa, (sa - sb) * b["bvalue"] / b["shares"] + other
     sb = a["shares"] * factor if a else 0.0
     sa = b["shares"] if b else 0.0
     if not sb and not sa:
@@ -132,7 +162,7 @@ def compare(a: dict | None, b: dict | None, factor: float = 1.0) -> tuple[str, f
     elif ctype == "EXIT":
         vd = -a["value"] if a else 0.0
     else:
-        vd = (sa - sb) * b["bvalue"] / b["shares"]
+        vd = (sa - sb) * b["bvalue"] / b["shares"] + other
     return ctype, sb, sa, vd
 
 
@@ -205,6 +235,7 @@ def build(con: sqlite3.Connection, funds: list[Fund]) -> None:
 
     # Securities without a price feed: decide splits per (security, quarter) across all funds holding it.
     holders: dict[tuple, list] = defaultdict(list)
+    index_funds: set[str] = set()
     for fund_slug, recs in books.items():
         for (pq, _, a_map), (q, _, b_map) in itertools.pairwise(recs):
             if pq != prev_quarter(q):
@@ -215,7 +246,9 @@ def build(con: sqlite3.Connection, funds: list[Fund]) -> None:
                         and a["shares"] and b["shares"] and a["bvalue"] and b["bvalue"]):
                     holders[(k, q)].append(({"shares": a["shares"], "value": a["bvalue"], "fund": fund_slug},
                                             {"shares": b["shares"], "value": b["bvalue"]}))
-    inferred = infer_splits(holders, prices)
+                    if is_index_fund(f"{b['issuer'] or ''} {b['class'] or ''}"):
+                        index_funds.add(k)
+    inferred = infer_splits(holders, prices, index_funds)
 
     for fund in funds:
         prev = None
@@ -232,9 +265,13 @@ def build(con: sqlite3.Connection, funds: list[Fund]) -> None:
                 for k, (ctype, sb, sa, vd, factor) in diff(prev_map, cur, factors).items():
                     a, b = prev_map.get(k), cur.get(k)
                     ref = b or a
+                    # an SH line and a PRN line of one security (BMY and its CVR) can move in opposite directions
+                    other = other_lines(a, b) if ctype in ("ADD", "TRIM", "HOLD") else 0.0
                     if ctype != "HOLD":
-                        buys += max(vd, 0)
-                        sells += max(-vd, 0)
+                        buys += max(vd - other, 0)
+                        sells += max(other - vd, 0)
+                    buys += max(other, 0)
+                    sells += max(-other, 0)
                     changes.append((fq[3], fund.slug, q, ref["cusip"], k, ref["ticker"], ref["issuer"],
                                     ctype, sb, sa, sa - sb, factor, a["value"] if a else 0.0, b["value"] if b else 0.0,
                                     vd, a["weight"] if a else 0.0, b["weight"] if b else 0.0))
