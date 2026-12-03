@@ -1,6 +1,7 @@
 // Client-side recomputation of the consensus rows under the board's filters.
 // Every figure is derived from the exported rows (data/quarter/{q}.json); nothing is invented.
 import { useSyncExternalStore } from "react";
+import { money, pct, signedMoney } from "@/lib/format";
 import type { ConsensusRow, FundIndexEntry, Style } from "@/lib/types";
 
 export interface Filters {
@@ -18,6 +19,8 @@ export const MIN_FUNDS = 2;
 export const MAX_FUNDS = 10;
 /** The table renders this many rows at a time ("Show more" adds another page). */
 export const TABLE_PAGE = 50;
+/** Phones show each row as a card, so they page in smaller steps. */
+export const TABLE_PAGE_PHONE = 20;
 /** The bubble chart plots at most this many stocks (the broadest under the current filters); fewer on phones. */
 export const CHART_MAX = 150;
 export const CHART_MAX_PHONE = 60;
@@ -110,6 +113,27 @@ export function derive(rows: ConsensusRow[], funds: Map<string, FundInfo>, f: Fi
   }
   out.sort((a, b) => b.buyers - a.buyers || b.added - a.added);
   return out.map((r, i) => ({ ...r, rank: i + 1 }));
+}
+
+// lib/format trims trailing zeros ("$1B", "6%"), which breaks a column of figures that otherwise carry one
+// decimal ("$6.3B", "5.9%"). These keep the decimal so values line up and read at the same precision.
+const ONE_DP = /^([−+]?\$?)(\d{1,2})([KMBT%])$/;
+/** "$1.0B", "$939M", "$6.3B": money() with a fixed decimal below 100 units. */
+export function usd(v: number | null | undefined): string {
+  return money(v).replace(ONE_DP, "$1$2.0$3");
+}
+/** "+$1.0B" / "−$2.5B". */
+export function signedUsd(v: number | null | undefined): string {
+  return signedMoney(v).replace(ONE_DP, "$1$2.0$3");
+}
+/** "6.0%" rather than "6%" next to "5.9%". */
+export function pct1(v: number | null | undefined): string {
+  return pct(v).replace(ONE_DP, "$1$2.0$3");
+}
+
+/** Portfolio weight that never reads "0.0%" for a position that still exists: "<0.1%" below 0.05%. */
+export function weightPct(w: number): string {
+  return w > 0 && w < 0.0005 ? "<0.1%" : pct1(w);
 }
 
 /** Exact whole-number count with thousands separators ("3,816"). */

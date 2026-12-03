@@ -4,15 +4,16 @@
 import * as echarts from "echarts/core";
 import { LabelLayout } from "echarts/features";
 import { useRef } from "react";
-import EChart, { axisStyle, tipRow, tipTitle } from "../charts/EChart";
+import EChart, { axisStyle, baseOption, tipRow, tipTitle } from "../charts/EChart";
 import { money } from "@/lib/format";
 import type { Derived, FundInfo } from "./compute";
-import { escapeHtml, jitter, label } from "./compute";
+import { escapeHtml, jitter, label, usd } from "./compute";
 
 // Lets the top labels avoid each other (hideOverlap). Registering on the shared core is idempotent.
 echarts.use([LabelLayout]);
 
 const LABELLED = 8;
+const LABELLED_PHONE = 5;
 
 interface Props {
   rows: Derived[];
@@ -20,9 +21,11 @@ interface Props {
   fundsTracked: number;
   onPick: (r: Derived, at: { x: number; y: number } | undefined) => void;
   ariaLabel: string;
+  /** phone layout: columns are ~50px apart, so bubbles shrink and fewer get a label */
+  compact?: boolean;
 }
 
-export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLabel }: Props) {
+export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLabel, compact = false }: Props) {
   const byKey = new Map(rows.map((r) => [r.k, r]));
   const positive = rows.map((r) => r.added).filter((v) => v > 0);
   const lo = positive.length ? Math.min(...positive) : 1;
@@ -35,6 +38,20 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
   const xMax = xs.length ? Math.max(...xs) : 10;
   const ticks = Array.from({ length: xMax - xMin + 1 }, (_, i) => xMin + i);
   const denom = Math.max(1, fundsTracked);
+  // bubble diameter range (px) and how far a bubble may drift from its whole-number column
+  const [minSize, spread] = compact ? [6, 16] : [8, 24];
+  const amp = compact ? 0.3 : 0.34;
+  const labelled = compact ? LABELLED_PHONE : LABELLED;
+  // Two labelled bubbles in the same column at a similar height would stack their labels (INTC under META, TSM on
+  // NVDA). The lower-ranked of such a pair puts its label underneath instead. "Close" is in column units, so it is
+  // wider on phones where a column is ~55px.
+  const near = compact ? 0.75 : 0.3;
+  const below = new Set<string>();
+  const top = rows.filter((r) => r.rank <= labelled);
+  for (const r of top) {
+    const x = r.buyers + jitter(r.k, amp);
+    if (top.some((o) => o.rank < r.rank && Math.abs(o.buyers + jitter(o.k, amp) - x) < near && o.added >= r.added * 0.5)) below.add(r.k);
+  }
   // On touch screens the first tap shows the tooltip; a second tap on the same bubble opens it.
   const armed = useRef<string | null>(null);
 
@@ -42,7 +59,7 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
     <EChart
       className="h-[340px] w-full sm:h-[440px]"
       ariaLabel={ariaLabel}
-      deps={[rows, log]}
+      deps={[rows, log, compact]}
       onEvents={{
         click: (p) => {
           const x = p as { data?: { id?: string }; event?: { event?: MouseEvent } };
@@ -59,7 +76,9 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
           onPick(r, ev && "clientX" in ev ? { x: ev.clientX, y: ev.clientY } : undefined);
         },
       }}
-      option={(c) => ({
+      option={(c) => {
+        const fill = alpha(c.accent, 0.45);
+        return {
         grid: { left: 4, right: 20, top: 24, bottom: 4, containLabel: true },
         xAxis: {
           type: "value",
@@ -74,7 +93,10 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
         yAxis: log
           ? { type: "log", logBase: 10, ...axisStyle(c), axisLabel: { ...axisStyle(c).axisLabel, formatter: (v: number) => money(v, 0) } }
           : { type: "value", min: 0, splitNumber: 4, ...axisStyle(c), axisLabel: { ...axisStyle(c).axisLabel, formatter: (v: number) => money(v, 0) } },
+        // EChart merges the base option shallowly, so a chart's own tooltip must carry the shared tooltip style
+        // itself (otherwise ECharts falls back to its white default in the dark theme)
         tooltip: {
+          ...(baseOption(c, false).tooltip as object),
           trigger: "item",
           formatter: (p: unknown) => {
             const id = (p as { data?: { id?: string } }).data?.id;
@@ -85,7 +107,7 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
               tipTitle(`${r.t ? `${escapeHtml(r.t)} · ` : ""}${escapeHtml(r.n)}`) +
               tipRow(c.accent, "Funds buying", String(r.buyers), true) +
               tipRow(null, "New positions", String(r.newBuyers)) +
-              tipRow(null, "$ added", money(r.added)) +
+              tipRow(null, "$ added", usd(r.added)) +
               tipRow(null, "Funds holding", String(r.holders)) +
               (top.length
                 ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid ${c.border};color:${c.muted};max-width:240px;white-space:normal;line-height:18px">Top buyers: <span style="color:${c.text}">${top.join(", ")}</span></div>`
@@ -99,7 +121,7 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
             type: "scatter",
             cursor: "pointer",
             labelLayout: { hideOverlap: true },
-            emphasis: { focus: "self", scale: 1.12, itemStyle: { opacity: 0.9 } },
+            emphasis: { focus: "self", scale: 1.12, itemStyle: { color: c.accent } },
             blur: { itemStyle: { opacity: 0.18 } },
             // largest first so small bubbles stay clickable on top
             data: [...rows]
@@ -107,15 +129,20 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
               .map((r) => ({
                 id: r.k,
                 name: label(r),
-                value: [r.buyers + jitter(r.k), Math.max(r.added, floor || 1), r.holders],
-                symbolSize: 8 + 30 * Math.sqrt(Math.min(1, r.holders / denom)),
-                itemStyle: { color: c.accent, opacity: 0.55, borderColor: c.surface, borderWidth: 1.5 },
+                value: [r.buyers + jitter(r.k, amp), Math.max(r.added, floor || 1), r.holders],
+                symbolSize: minSize + spread * Math.sqrt(Math.min(1, r.holders / denom)),
+                // translucent fill with a solid accent edge: overlapping bubbles stay countable, and the edge keeps
+                // each mark at 3:1 against the light card where a 55% fill alone would wash out
+                itemStyle: { color: fill, borderColor: c.accent, borderWidth: 1 },
                 label: {
-                  show: r.rank <= LABELLED,
-                  position: "top",
-                  distance: 4,
+                  show: r.rank <= labelled,
+                  position: below.has(r.k) ? "bottom" : "top",
+                  distance: 3,
                   formatter: label(r),
                   color: c.text,
+                  // a halo in the card colour keeps a label legible where it crosses a neighbouring bubble
+                  textBorderColor: c.surface,
+                  textBorderWidth: 3,
                   fontSize: 11,
                   fontWeight: 600,
                   fontFamily: "var(--font-geist-mono), ui-monospace",
@@ -123,7 +150,16 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
               })),
           },
         ],
-      })}
+        };
+      }}
     />
   );
+}
+
+/** "#4d8dff" + 0.45 -> "rgba(77,141,255,0.45)"; any other colour format is returned as is. */
+function alpha(hex: string, a: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 }

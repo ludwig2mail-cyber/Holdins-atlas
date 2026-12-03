@@ -1,12 +1,15 @@
-// The comparison palette as CSS variables, so swatches, bars and the Venn match the charts in both
-// themes without a hydration flash. Values mirror ChartColors.series in components/charts/EChart.tsx.
+// The comparison palette as CSS variables, so swatches, bars and the Venn match in both themes without a
+// hydration flash. Dark mirrors ChartColors.series in components/charts/EChart.tsx; the light orange and aqua are
+// one step darker than EChart's (#f47230 / #00b894 are 2.9:1 and 2.5:1 on white) so every mark clears 3:1.
 export const SERIES_VARS = ["var(--cmp-0)", "var(--cmp-1)", "var(--cmp-2)"];
+/** The same slots as hex, for canvas charts that cannot read CSS variables (Head-to-head race). */
+export const SERIES_HEX = { dark: ["#4d8dff", "#e76624", "#00a888"], light: ["#2563eb", "#e2621b", "#00957a"] } as const;
 
 export function SeriesStyle() {
   return (
     <style>{`
       :root{--cmp-0:#4d8dff;--cmp-1:#e76624;--cmp-2:#00a888}
-      [data-theme="light"]{--cmp-0:#2563eb;--cmp-1:#f47230;--cmp-2:#00b894}
+      [data-theme="light"]{--cmp-0:#2563eb;--cmp-1:#e2621b;--cmp-2:#00957a}
     `}</style>
   );
 }

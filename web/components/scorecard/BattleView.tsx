@@ -3,23 +3,24 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useData } from "@/lib/data";
-import { pct } from "@/lib/format";
 import { useReducedMotion, useTheme } from "@/lib/state";
 import type { Fund, ScoreRow } from "@/lib/types";
+import { SERIES_HEX } from "../compare/palette";
 import { Card, EmptyState, FundAvatar, Skeleton, Term, cx } from "../ui";
 import { FundSelect, HonestyNote, MethodToggle, setMethod, useMethod } from "./controls";
 import { ScoreTerm } from "./ScoreTerm";
-import { METHOD_LABEL, START_CASH, alignMatchup, bestByCagr, curveOf, dollars, cashPeriods, isScored, multiple, reasonText, shortOfPrices, type Matchup, type Method } from "./util";
+import { METHOD_LABEL, START_CASH, alignMatchup, bestByCagr, curveOf, dollars, cashPeriods, isScored, fixedPct as pct, multiple, reasonText, shortOfPrices, type Matchup, type Method } from "./util";
 
 const RaceChart = dynamic(() => import("./RaceChart"), {
   ssr: false,
   loading: () => <Skeleton className="mt-[50px] h-[300px] w-full sm:h-[380px]" />,
 });
 
-// Mirrors the categorical slots in charts/EChart readColors (series[0], series[1]) for swatches outside the canvas.
-const SWATCH = { dark: ["#4d8dff", "#e76624"], light: ["#2563eb", "#f47230"] };
+// The comparison slots shared with Compare: the race lines, end labels and swatches all use these, and the light
+// orange clears 3:1 on white (charts/EChart's light #f47230 is 2.9:1).
+const SWATCH = SERIES_HEX;
 
 /** The opening pair: two scored funds when possible (an unscored fund can still be picked by hand or by link). */
 function defaults(rows: ScoreRow[]): [string, string] {
@@ -29,6 +30,21 @@ function defaults(rows: ScoreRow[]): [string, string] {
   const a = has("berkshire-hathaway") ? "berkshire-hathaway" : best;
   const b = has("pershing-square") && a !== "pershing-square" ? "pershing-square" : pool.find((r) => r.slug !== a)?.slug ?? a;
   return [a, b];
+}
+
+const noSubscribe = () => () => {};
+
+/** The pair a `?a=…&b=…` link asks for (unknown slugs fall back to the defaults), or null when it names none. */
+function pairFromQuery(search: string, rows: ScoreRow[]): [string, string] | null {
+  const q = new URLSearchParams(search);
+  const ok = (s: string | null) => !!s && rows.some((r) => r.slug === s);
+  const qa = q.get("a"), qb = q.get("b");
+  if (!ok(qa) && !ok(qb)) return null;
+  const [da, db] = defaults(rows);
+  const na = ok(qa) ? qa! : da;
+  let nb = ok(qb) && qb !== na ? qb! : db;
+  if (nb === na) nb = bestByCagr(rows.filter((r) => r.slug !== na), "equal")?.slug ?? nb;
+  return [na, nb];
 }
 
 /** Shown above a race whose curve exists although a side is unscored (not the case in today's export): no winner is declared. */
@@ -75,7 +91,7 @@ function Result({ mu, sides, fair, cash }: { mu: Matchup; sides: Side[]; fair: b
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[12px] font-medium uppercase tracking-[0.06em] text-muted">
               <span aria-hidden className="h-[3px] w-3.5 rounded-full" style={{ background: win.color }} />
-              <span aria-hidden>✦</span>Winner
+              Winner
             </div>
             <div className="mt-1 truncate text-[24px] font-semibold tracking-[-0.02em] text-text sm:text-[28px]">{win.name}</div>
           </div>
@@ -84,7 +100,7 @@ function Result({ mu, sides, fair, cash }: { mu: Matchup; sides: Side[]; fair: b
           <div className="num text-[28px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[32px]">{multiple(win.final)}</div>
           <div className="mt-2 text-[13px] text-muted">
             <span className="num">{pct(win.cagr)}</span> <Term term="CAGR">CAGR</Term> · beat {lose.name} by{" "}
-            <span className="num">{dollars((win.final - lose.final) * START_CASH)}</span>
+            <span className="text-text tabular-nums">{dollars((win.final - lose.final) * START_CASH)}</span>
           </div>
         </div>
       </div>
@@ -97,7 +113,7 @@ function Result({ mu, sides, fair, cash }: { mu: Matchup; sides: Side[]; fair: b
               <span aria-hidden className={cx("h-[3px] w-3 shrink-0 rounded-full", s.key === "spy" && "opacity-70")} style={{ background: s.color }} />
               <span className="truncate">{s.name}</span>
             </div>
-            <div className="num mt-2 text-[17px] font-medium text-text sm:text-[20px]">{dollars(s.final * START_CASH)}</div>
+            <div className="mt-2 text-[18px] font-semibold tracking-[-0.01em] text-text tabular-nums sm:text-[20px]">{dollars(s.final * START_CASH)}</div>
             <dl className="mt-2 space-y-0.5 text-[12px] text-muted">
               <div className="flex justify-between gap-2"><dt>Multiple</dt><dd className="num text-text">{multiple(s.final)}</dd></div>
               <div className="flex justify-between gap-2"><dt>CAGR</dt><dd className="num text-text">{pct(s.cagr)}</dd></div>
@@ -107,7 +123,7 @@ function Result({ mu, sides, fair, cash }: { mu: Matchup; sides: Side[]; fair: b
         ))}
       </div>
       <p className="mt-4 text-[13px] text-muted">
-        {fair ? `${spyLine} ` : ""}Over <span className="num">{mu.years.toFixed(1)}</span> years, with both curves rebased to $10,000 on the later of their two start dates.
+        {fair ? `${spyLine} ` : ""}Over {mu.years.toFixed(1)} years, with both curves rebased to $10,000 on the later of their two start dates.
         {cash && <> {cash}</>}
       </p>
     </Card>
@@ -122,18 +138,15 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
   const [run, setRun] = useState(0); // 0 = on the starting line; each Start increments it
   const [done, setDone] = useState(false);
 
-  // Deep links: /battle/?a=scion&b=pabrai
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    const ok = (s: string | null) => !!s && rows.some((r) => r.slug === s);
-    const qa = q.get("a"), qb = q.get("b");
-    if (!ok(qa) && !ok(qb)) return;
-    const [da, db] = defaults(rows);
-    const na = ok(qa) ? qa! : da;
-    let nb = ok(qb) && qb !== na ? qb! : db;
-    if (nb === na) nb = bestByCagr(rows.filter((r) => r.slug !== na), "equal")?.slug ?? nb;
-    setPair([na, nb]);
-  }, [rows]);
+  // Deep links: /battle/?a=scion&b=pabrai. The static HTML has no query (server snapshot ""), so the pair is
+  // adjusted while rendering once the client sees one, instead of in an effect after paint.
+  const search = useSyncExternalStore(noSubscribe, () => window.location.search, () => "");
+  const [seenSearch, setSeenSearch] = useState("");
+  if (search !== seenSearch) {
+    setSeenSearch(search);
+    const linked = pairFromQuery(search, rows);
+    if (linked && (linked[0] !== a || linked[1] !== b)) setPair(linked);
+  }
 
   const reset = () => {
     setRun(0);
@@ -210,7 +223,7 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <MethodToggle value={method} onChange={changeMethod} />
-            <button type="button" onClick={random} className="press inline-flex h-9 items-center rounded-full border border-border px-4 text-[13px] font-medium text-text hover:border-border-strong">
+            <button type="button" onClick={random} className="press inline-flex h-10 items-center rounded-full border border-border px-4 text-[13px] font-medium text-text hover:border-border-strong">
               Random matchup
             </button>
           </div>
@@ -223,7 +236,7 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
               setRun((r) => r + 1);
             }}
             aria-disabled={!mu || racing}
-            className="press inline-flex h-10 items-center rounded-full bg-accent px-5 text-[14px] font-medium text-on-accent hover:brightness-110 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            className="press inline-flex h-10 w-full items-center justify-center rounded-full bg-accent px-5 text-[14px] sm:w-auto font-medium text-on-accent hover:brightness-110 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           >
             {racing ? "Racing…" : run > 0 ? "Race again" : "Start race"}
           </button>
@@ -254,7 +267,7 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
             <EmptyState title="No copycat history for this pair">One of these funds has no {METHOD_LABEL[method].toLowerCase()} curve yet. Try another matchup.</EmptyState>
           ) : shown ? (
             <div aria-busy={stale} className={cx("transition-opacity duration-200 ease-[var(--ease-out)]", stale && "opacity-50")}>
-              <RaceChart mu={shown.mu} names={shown.names} run={stale ? 0 : run} onDone={() => setDone(true)} />
+              <RaceChart mu={shown.mu} names={shown.names} colors={[sw[0], sw[1]]} run={stale ? 0 : run} onDone={() => setDone(true)} />
             </div>
           ) : (
             <Skeleton className="mt-[50px] h-[300px] w-full sm:h-[380px]" />

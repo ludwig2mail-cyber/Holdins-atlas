@@ -32,20 +32,24 @@ export default function FundView({ entry, quarters }: { entry: FundIndexEntry; q
 
   return (
     <div className="page-enter">
-      <FundHeader entry={entry} fq={fq} fund={fund} />
-
-      {r.note && (
-        <div role="status" className="mb-12 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-border bg-surface-2 px-5 py-4 text-[13px] text-muted">
-          <span>{r.note}</span>
-          <button
-            type="button"
-            onClick={() => setQuarter(fq.q)}
-            className="press rounded-full border border-border px-3 py-1.5 text-[12px] font-medium text-text hover:border-border-strong"
-          >
-            View the site in {quarterLabel(fq.q)}
-          </button>
-        </div>
-      )}
+      {/* The fallback notice sits right under the title, before any figure from the older filing, so it is read first. */}
+      <FundHeader
+        entry={entry}
+        fq={fq}
+        fund={fund}
+        notice={r.note && (
+          <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-border bg-surface-2 px-5 py-4 text-[13px] text-muted">
+            <span>{r.note}</span>
+            <button
+              type="button"
+              onClick={() => setQuarter(fq.q)}
+              className="press inline-flex h-10 items-center rounded-full border border-border px-4 text-[12px] font-medium text-text hover:border-border-strong sm:h-8 sm:px-3"
+            >
+              View the site in {quarterLabel(fq.q)}
+            </button>
+          </div>
+        )}
+      />
 
       <HoldingsMap fund={fund} q={fq.q} name={entry.name} />
       <HistorySection fund={fund} q={fq.q} name={entry.name} />
@@ -58,7 +62,7 @@ export default function FundView({ entry, quarters }: { entry: FundIndexEntry; q
   );
 }
 
-function FundHeader({ entry, fq, fund }: { entry: FundIndexEntry; fq: FundQuarter; fund: Fund | undefined }) {
+function FundHeader({ entry, fq, fund, notice }: { entry: FundIndexEntry; fq: FundQuarter; fund: Fund | undefined; notice?: React.ReactNode }) {
   const shareRef = useRef<HTMLDivElement>(null);
   const hasOptionValue = fq.value > fq.stockValue * 1.001;
   const amended = fq.lastFiledAt && fq.lastFiledAt !== fq.filedAt;
@@ -68,7 +72,7 @@ function FundHeader({ entry, fq, fund }: { entry: FundIndexEntry; fq: FundQuarte
     {
       label: "Stock portfolio",
       value: money(fq.stockValue),
-      sub: hasOptionValue ? <><span className="num">{money(fq.value)}</span> incl. <Term term="options">options</Term></> : "Long US stocks reported",
+      sub: hasOptionValue ? <><span className="num">{money(fq.value)}</span> incl. <Term term="options">options</Term></> : "Long US stocks only",
     },
     {
       label: "Stock positions",
@@ -77,7 +81,7 @@ function FundHeader({ entry, fq, fund }: { entry: FundIndexEntry; fq: FundQuarte
     },
     {
       label: "Filed",
-      // Year set small and muted so the date fits a half-width cell at 375px without truncating.
+      // Year set small and muted (and the value 22px on phones) so the date fits a half-width cell at 375px.
       value: (
         <>
           {date(fq.filedAt).replace(/, \d{4}$/, "")}
@@ -123,11 +127,12 @@ function FundHeader({ entry, fq, fund }: { entry: FundIndexEntry; fq: FundQuarte
         }
       />
 
+      {notice}
       <section aria-label="At a glance" className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-border bg-border lg:grid-cols-4">
         {stats.map((s, i) => (
           <div key={i} className="min-w-0 bg-bg px-4 py-6 sm:px-6">
             <Label>{s.label}</Label>
-            <div className="num mt-3 truncate text-[24px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[30px]">{s.value}</div>
+            <div className="num mt-3 truncate text-[22px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[30px]">{s.value}</div>
             <div className="mt-2 text-[12px] text-muted">{s.sub}</div>
           </div>
         ))}

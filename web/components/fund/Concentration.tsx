@@ -4,12 +4,17 @@ import { useData } from "@/lib/data";
 import { count, pct, quarterLabel } from "@/lib/format";
 import type { FundIndexEntry, FundQuarter } from "@/lib/types";
 import { Card, Label, SectionHeading, Skeleton, Term } from "../ui";
-import { median, shareBelow } from "./util";
+import { median, pctFixed, shareBelow } from "./util";
 
 function rel(v: number, others: number[], more: string, less: string): string {
   if (!others.length) return "No other tracked fund filed this quarter to compare with";
-  const above = Math.round(shareBelow(v, others) * 100);
-  return above >= 50 ? `${more} ${above}% of tracked funds` : `${less} ${100 - above}% of tracked funds`;
+  // Ties count on neither side, so "more than" and "fewer than" are both strictly true.
+  const below = shareBelow(v, others);
+  const above = others.filter((o) => o > v).length / others.length;
+  const [word, share] = below >= above ? [more, below] : [less, above];
+  if (share === 1) return `${word} every other tracked fund`;
+  if (share === 0) return "In line with the other tracked funds";
+  return `${word} ${Math.round(share * 100)}% of tracked funds`;
 }
 
 function turnoverWord(t: number): string {
@@ -38,9 +43,9 @@ export function Concentration({ fq, slug }: { fq: FundQuarter; slug: string }) {
       />
       <Card className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <div className="p-6">
-          <Label><Term term="top-10 weight">Top-10 weight</Term></Label>
-          <div className="num mt-3 text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{pct(fq.top10)}</div>
-          <div className="relative mt-4 h-2 rounded-full bg-surface-3" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fq.top10 * 100)} aria-valuetext={`${pct(fq.top10)} of the stock portfolio in the ten largest positions`} aria-label="Top-10 weight">
+          <Label className="[&_button]:[text-transform:inherit]"><Term term="top-10 weight">Top-10 weight</Term></Label>
+          <div className="num mt-3 text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{pctFixed(fq.top10)}</div>
+          <div className="relative mt-4 h-2 rounded-full bg-surface-3" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fq.top10 * 100)} aria-valuetext={`${pctFixed(fq.top10)} of the stock portfolio in the ten largest positions`} aria-label="Top-10 weight">
             <div
               className="h-full origin-left rounded-full bg-accent transition-transform duration-300 ease-[var(--ease-out)]"
               style={{ transform: `scaleX(${Math.min(1, fq.top10)})` }}
@@ -49,7 +54,7 @@ export function Concentration({ fq, slug }: { fq: FundQuarter; slug: string }) {
               <span aria-hidden className="absolute -top-1 h-4 w-[2px] -translate-x-1/2 rounded-full bg-text" style={{ left: `${med * 100}%` }} />
             )}
           </div>
-          {med != null && <div className="mt-2 text-[11px] text-muted">Tick = median fund ({pct(med, 0)})</div>}
+          {med != null && <div className="mt-2 text-[12px] text-muted">Tick marks the median fund (<span className="num">{pct(med, 0)}</span>)</div>}
           {line(`${rel(fq.top10, t10s, "More concentrated than", "More diversified than")}.`)}
         </div>
 
@@ -60,8 +65,8 @@ export function Concentration({ fq, slug }: { fq: FundQuarter; slug: string }) {
         </div>
 
         <div className="p-6">
-          <Label><Term term="turnover">Turnover</Term></Label>
-          <div className="num mt-3 text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{fq.turnover == null ? "—" : pct(fq.turnover)}</div>
+          <Label className="[&_button]:[text-transform:inherit]"><Term term="turnover">Turnover</Term></Label>
+          <div className="num mt-3 text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{fq.turnover == null ? "—" : pctFixed(fq.turnover)}</div>
           {fq.turnover == null
             ? line("First filing on record, so there is nothing to compare against yet.")
             : line(<>{turnoverWord(fq.turnover)}: {rel(fq.turnover, turns, "traded more than", "traded less than")} this quarter.</>)}

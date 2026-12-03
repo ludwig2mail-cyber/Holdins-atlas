@@ -57,3 +57,53 @@ export function splitText(f: number): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 }
+
+/**
+ * Percent with a fixed number of decimals, for columns and legends where values sit side by side
+ * ("3.0%" next to "3.7%", never "3%"). Tiny non-zero values read "<0.1%" instead of a misleading "0.0%".
+ */
+export function pctFixed(v: number | null | undefined, digits = 1): string {
+  if (v == null || !isFinite(v)) return "—";
+  const floor = 0.5 * 10 ** -digits;
+  if (v > 0 && v * 100 < floor) return `<${(10 ** -digits).toFixed(digits)}%`;
+  return `${(v * 100).toFixed(digits)}%`.replace("-", "−");
+}
+
+/**
+ * For diversified funds the top 10 are a thin sliver of a 0–100% axis. When they never reach 60% of the portfolio,
+ * the history chart zooms its axis to the top 10 and leaves "everything else" off the stack (still in legend and tooltip).
+ * Returns the axis maximum when zoomed, or null for the full 0–100% view.
+ */
+export function historyZoom(rows: { w: number[] }[]): number | null {
+  const peak = Math.max(0, ...rows.map((r) => r.w.reduce((a, b) => a + b, 0)));
+  if (peak >= 0.6 || peak <= 0) return null;
+  const steps = [0.02, 0.04, 0.06, 0.08, 0.1, 0.12, 0.16, 0.2, 0.24, 0.3, 0.4, 0.5, 0.6];
+  return steps.find((s) => s >= peak * 1.04) ?? 0.6;
+}
+
+/**
+ * Money for columns: always one decimal below 100 ("$4.0B" next to "$1.3B", never "$4B"), so figures line up.
+ * Headline figures keep the shorter `money()`.
+ */
+export function moneyFixed(v: number | null | undefined): string {
+  if (v == null || !isFinite(v)) return "—";
+  const a = Math.abs(v);
+  const sign = v < 0 ? "−" : "";
+  const units: [number, string][] = [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
+  for (const [d, s] of units) if (a >= d) return `${sign}$${(a / d).toFixed(a / d >= 100 ? 0 : 1)}${s}`;
+  return `${sign}$${a.toFixed(0)}`;
+}
+
+/**
+ * Index of the first history row worth drawing. When none of today's top 10 was held for a long stretch at the start
+ * (a fund that turned its whole book over), those empty quarters are cropped, keeping one empty quarter so the rise
+ * reads, and never cropping past `keepQ`. Returns 0 when there is nothing to crop.
+ */
+export function historyStart(rows: { q: string; w: number[] }[], keepQ?: string): number {
+  const first = rows.findIndex((r) => r.w.some((x) => x > 0));
+  if (first < 0) return 0;
+  let start = Math.max(0, first - 1);
+  const keep = keepQ ? rows.findIndex((r) => r.q === keepQ) : -1;
+  if (keep >= 0) start = Math.min(start, keep);
+  return start >= 4 ? start : 0;
+}

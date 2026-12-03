@@ -1,5 +1,6 @@
 // The four move categories and how each one is worded. Every figure comes from quarter/{q}.json.
-import { money, pct, signedMoney, signedPct } from "@/lib/format";
+import { signedPct } from "@/lib/format";
+import { signedUsd, usd, weightPct } from "../consensus/compute";
 import type { QuarterFile, QuarterMove } from "@/lib/types";
 
 export type Kind = keyof QuarterFile["moves"];
@@ -15,19 +16,24 @@ export const KINDS: { key: Kind; label: string; short: string; glyph: string; em
 export function figure(m: QuarterMove): { value: string; label: string } {
   switch (m.c) {
     case "NEW":
-      return { value: money(m.va), label: "new position" };
+      return { value: usd(m.va), label: "new position" };
     case "EXIT":
-      return { value: money(Math.abs(m.vd)), label: "stake sold" };
+      return { value: usd(Math.abs(m.vd)), label: "stake sold" };
     case "ADD":
-      return { value: signedMoney(m.vd), label: m.pct != null ? `added · ${signedPct(m.pct, 0)} shares` : "added" };
+      return { value: signedUsd(m.vd), label: "added" };
     default:
-      return { value: signedMoney(m.vd), label: m.pct != null ? `cut · ${signedPct(m.pct, 0)} shares` : "cut" };
+      return { value: signedUsd(m.vd), label: "cut" };
   }
 }
 
 /** Portfolio weight that never reads "0%" for a position that still exists (weights are rounded to 4 decimals). */
 export function weight(w: number): string {
-  return w < 0.0005 ? "<0.1%" : pct(w);
+  return w < 0.0005 ? "<0.1%" : weightPct(w);
+}
+
+/** Share count change for increases and cuts ("+120%"), null when it does not apply. */
+export function shareChange(m: QuarterMove): string | null {
+  return (m.c === "ADD" || m.c === "TRIM") && m.pct != null ? signedPct(m.pct, 0) : null;
 }
 
 /** "now 3.4% of portfolio" / "was 31.5% of portfolio" */

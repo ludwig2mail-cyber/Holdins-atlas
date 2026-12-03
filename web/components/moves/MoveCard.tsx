@@ -1,10 +1,10 @@
 "use client";
 // One move, one card: who, what, how much, and a one-line summary. Built to read well as a screenshot.
 import Link from "next/link";
-import { quarterLabel } from "@/lib/format";
+import { date, quarterLabel } from "@/lib/format";
 import type { QuarterMove } from "@/lib/types";
 import { ChangeChip, FundAvatar, cx } from "../ui";
-import { cusipOf, figure, moveText, weightLine } from "./kinds";
+import { cusipOf, figure, moveText, shareChange, weight } from "./kinds";
 
 export interface FundLite {
   name: string;
@@ -22,10 +22,12 @@ export function EtfTag({ className }: { className?: string }) {
   );
 }
 
-export function MoveCard({ m, fund, quarter, busy, onShare, enter }: {
+export function MoveCard({ m, fund, quarter, filed, busy, onShare, enter }: {
   m: QuarterMove;
   fund: FundLite;
   quarter: string;
+  /** the fund's original 13F filing date for this quarter, when known */
+  filed: string | null;
   busy: boolean;
   onShare: (m: QuarterMove) => void;
   /** first-view entrance delay in ms; undefined = no entrance */
@@ -34,6 +36,8 @@ export function MoveCard({ m, fund, quarter, busy, onShare, enter }: {
   const fig = figure(m);
   const cusip = cusipOf(m.k);
   const title = m.t ?? m.n;
+  const exit = m.c === "EXIT";
+  const shares = shareChange(m);
   return (
     <article
       className={cx("flex h-full flex-col rounded-[14px] border border-border bg-surface p-5", enter != null && "mv-in")}
@@ -63,24 +67,44 @@ export function MoveCard({ m, fund, quarter, busy, onShare, enter }: {
         </div>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="num text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{fig.value}</span>
-        <span className="num text-[12px] text-muted">{fig.label}</span>
+      {/* The figures, the same three the share image carries. The one-line sentence that used to sit here repeated
+          them word for word, so it now only names the Share button for screen readers.
+          The supporting figures wrap as one group, so on a narrow card they drop together under the headline
+          instead of leaving the share change stranded on a line of its own. */}
+      <div className="mt-5 mb-6 flex flex-wrap items-end gap-x-8 gap-y-4">
+        <dl>
+          <div className="flex flex-col-reverse">
+            <dt className="mt-2 text-[12px] text-muted">{fig.label}</dt>
+            <dd className="num text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{fig.value}</dd>
+          </div>
+        </dl>
+        <dl className="flex items-end gap-x-8">
+          <div className="flex flex-col-reverse">
+            <dt className="mt-2 text-[12px] text-muted">{exit ? "of portfolio before" : m.c === "NEW" ? "of portfolio now" : "of portfolio"}</dt>
+            <dd className="num whitespace-nowrap text-[17px] font-medium leading-none text-text">
+              {exit ? weight(m.wb) : m.c === "NEW" ? weight(m.wa) : <>{weight(m.wb)}<span aria-hidden className="mx-1.5 font-normal text-muted">→</span><span className="sr-only"> to </span>{weight(m.wa)}</>}
+            </dd>
+          </div>
+          {shares && (
+            <div className="flex flex-col-reverse">
+              <dt className="mt-2 text-[12px] text-muted">shares</dt>
+              <dd className="num text-[17px] font-medium leading-none text-text">{shares}</dd>
+            </div>
+          )}
+        </dl>
       </div>
 
-      <p className="mt-4 mb-5 text-[13px] leading-relaxed text-muted">{moveText(m)}</p>
-
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-4">
-        {/* wraps rather than truncates at 375px: the weight is the point of this line */}
         <span className="min-w-0 text-[12px] leading-snug text-muted">
-          <span className="num">{quarterLabel(quarter)}</span> · <span className="num">{weightLine(m)}</span>
+          {quarterLabel(quarter)}
+          {filed && <> · filed <span className="whitespace-nowrap">{date(filed)}</span></>}
         </span>
         <button
           type="button"
           disabled={busy}
           onClick={() => onShare(m)}
           aria-label={`Share image: ${moveText(m)}`}
-          className="press -my-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border px-3 text-[12px] font-medium text-muted hover:border-border-strong hover:text-text disabled:opacity-60"
+          className="press -my-1 inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-border px-3.5 text-[12px] font-medium text-muted hover:border-border-strong hover:text-text disabled:opacity-60 sm:h-8 sm:px-3"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
             <path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" strokeLinecap="round" strokeLinejoin="round" />
@@ -107,9 +131,11 @@ export function MoveCardSkeleton() {
       </div>
       <div className="skeleton mt-6 h-8 w-24" aria-hidden />
       <div className="skeleton mt-2 h-4 w-40" aria-hidden />
-      <div className="skeleton mt-5 h-8 w-32" aria-hidden />
-      <div className="skeleton mt-4 h-10" aria-hidden />
-      <div className="skeleton mt-5 h-4 w-44" aria-hidden />
+      <div className="mt-5 flex gap-8">
+        <div className="skeleton h-12 w-28" aria-hidden />
+        <div className="skeleton h-12 w-20" aria-hidden />
+      </div>
+      <div className="skeleton mt-6 h-4 w-44" aria-hidden />
     </div>
   );
 }

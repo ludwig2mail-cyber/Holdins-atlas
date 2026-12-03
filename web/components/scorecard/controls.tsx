@@ -29,10 +29,24 @@ export function useMethod(): Method {
   );
 }
 
+const NARROW = "(max-width: 639px)";
+/** Phones: charts trade direct name labels for a key, so the plot keeps its width at 375px. */
+export function useNarrow(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia(NARROW);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(NARROW).matches,
+    () => false,
+  );
+}
+
 export function MethodToggle({ value, onChange, className }: { value: Method; onChange: (m: Method) => void; className?: string }) {
   const opts: Method[] = ["equal", "value"];
   return (
-    <div role="group" aria-label="Weighting method" className={cx("relative grid h-9 grid-cols-2 rounded-full border border-border bg-surface-2 p-[3px] text-[13px] font-medium", className)}>
+    <div role="group" aria-label="Weighting method" className={cx("relative grid h-10 grid-cols-2 rounded-full border border-border bg-surface-2 p-[3px] text-[13px] font-medium", className)}>
       <span
         aria-hidden
         className="absolute inset-y-[3px] left-[3px] w-[calc(50%-3px)] rounded-full border border-border-strong bg-surface-3 transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none"

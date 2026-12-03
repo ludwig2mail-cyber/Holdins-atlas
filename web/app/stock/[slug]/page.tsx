@@ -73,8 +73,9 @@ export default async function StockPage({ params }: Props) {
         sub={
           classification ? (
             <>
-              {classification}
-              <span className="ml-2 text-[12px] text-muted">(industry from SEC SIC code)</span>
+              {classification}{" "}
+              {/* wraps as one unit, flush left, instead of splitting "(industry from / SEC SIC code)" */}
+              <span className="inline-block whitespace-nowrap text-[12px] text-muted">(industry from SEC SIC code)</span>
             </>
           ) : (
             "Sector not classified"

@@ -73,7 +73,7 @@ export default function FundsIndex({ cards }: { cards: FundCard[] }) {
                 aria-pressed={sort === s.key}
                 onClick={() => setSort(s.key)}
                 className={cx(
-                  "press h-8 rounded-full px-3 text-[12px] font-medium",
+                  "press h-10 rounded-full px-3.5 text-[13px] font-medium sm:h-8 sm:px-3 sm:text-[12px]",
                   sort === s.key ? "bg-surface-3 text-text" : "text-muted hover:text-text",
                 )}
               >
@@ -101,8 +101,8 @@ export default function FundsIndex({ cards }: { cards: FundCard[] }) {
                 <div className="mt-6 flex items-end justify-between gap-4">
                   <div>
                     <div className="num text-[26px] font-medium leading-none tracking-[-0.02em] text-text">{money(f.v)}</div>
-                    <div className="mt-1.5 text-[12px] text-muted">
-                      {f.exact ? "Stock portfolio" : <>{f.shownQ < quarter ? "Latest" : "First filing"}: {quarterLabel(f.shownQ)}</>}
+                    <div className={cx("mt-1.5 text-[12px]", f.exact ? "text-muted" : "text-text")}>
+                      {f.exact ? "Stock portfolio" : <>{f.shownQ < quarter ? "Last filing" : "First filing"}: {quarterLabel(f.shownQ)}</>}
                     </div>
                   </div>
                   <div className="text-right">
@@ -120,7 +120,7 @@ export default function FundsIndex({ cards }: { cards: FundCard[] }) {
                 </div>
 
                 <div className="mt-auto flex items-center justify-between pt-5 text-[12px] text-muted">
-                  <span className="num">{f.n.toLocaleString("en-US")} positions</span>
+                  <span><span className="num">{f.n.toLocaleString("en-US")}</span> positions</span>
                   <span>Filed <span className="num">{date(f.filed)}</span></span>
                 </div>
               </article>
@@ -131,7 +131,7 @@ export default function FundsIndex({ cards }: { cards: FundCard[] }) {
 
       <div className="mt-10">
         <DataNote quarter={quarter} extra={`${filedCount} of ${cards.length} funds filed`} />
-        <p className="mt-1 text-[12px] text-muted">Funds that did not file for {quarterLabel(quarter)} show their nearest earlier filing, marked &ldquo;Latest&rdquo; (or their first filing, if our records start later).</p>
+        <p className="mt-1 text-[12px] text-muted">Funds that did not file for {quarterLabel(quarter)} show their nearest earlier filing, marked &ldquo;Last filing&rdquo; (or their first filing, if our records start later).</p>
       </div>
     </div>
   );
@@ -144,7 +144,7 @@ function FilterChip({ on, onClick, label, n }: { on: boolean; onClick: () => voi
       aria-pressed={on}
       onClick={onClick}
       className={cx(
-        "press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium",
+        "press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium sm:h-8 sm:px-3 sm:text-[12px]",
         on ? "border-accent/40 bg-accent-soft text-accent" : "border-border text-muted hover:border-border-strong hover:text-text",
       )}
     >

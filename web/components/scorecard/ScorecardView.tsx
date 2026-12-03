@@ -11,14 +11,14 @@ import { Card, EmptyState, Label, Skeleton, StyleTag, Term, cx } from "../ui";
 import { FundSelect, HonestyNote, MethodToggle, setMethod, useMethod } from "./controls";
 import Leaderboard from "./Leaderboard";
 import { ScoreTerm } from "./ScoreTerm";
-import { COVERAGE_MIN, SCORABLE_MIN, START_CASH, bestByCagr, cashPeriods, curveOf, dollars, excessOf, isScored, neededPeriods, reasonText, shortOfPrices } from "./util";
+import { COVERAGE_MIN, SCORABLE_MIN, START_CASH, bestByCagr, fixedPct, cashPeriods, curveOf, dollars, excessOf, isScored, neededPeriods, reasonText, shortOfPrices } from "./util";
 
 const ScoreCurveChart = dynamic(() => import("./ScoreCurveChart"), {
   ssr: false,
   loading: () => <Skeleton className="h-[280px] w-full sm:h-[340px]" />,
 });
 
-function Tile({ label, value, sub }: { label: React.ReactNode; value: string; sub: React.ReactNode }) {
+function Tile({ label, value, sub }: { label: React.ReactNode; value: React.ReactNode; sub: React.ReactNode }) {
   return (
     <div className="bg-surface px-4 py-5 sm:px-5">
       <Label className="[&_button]:[text-transform:inherit]">{label}</Label>
@@ -35,24 +35,33 @@ function Tiles({ m }: { m: Metrics }) {
     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[12px] border border-border bg-border lg:grid-cols-4">
       <Tile
         label={<Term term="CAGR">CAGR</Term>}
-        value={pct(m.cagr)}
+        value={fixedPct(m.cagr)}
         sub={
-          ex == null ? <>SPY {pct(m.spy_cagr)}</> : (
+          ex == null ? <>SPY <span className="num">{fixedPct(m.spy_cagr)}</span></> : (
             <>
-              <span className={cx("num", ex >= 0 ? "text-buy" : "text-sell")}>
+              <span className={cx("num block whitespace-nowrap lg:inline", ex >= 0 ? "text-buy" : "text-sell")}>
                 <span aria-hidden className="mr-1 text-[9px]">{ex >= 0 ? "▲" : "▼"}</span>
                 {(Math.abs(ex) * 100).toFixed(1)} pts {ex >= 0 ? "ahead" : "behind"}
-              </span>{" "}
-              · SPY <span className="num">{pct(m.spy_cagr)}</span>
+              </span>
+              <span className="hidden lg:inline"> · </span>
+              <span className="whitespace-nowrap">SPY <span className="num">{fixedPct(m.spy_cagr)}</span></span>
             </>
           )
         }
       />
-      <Tile label={<>Max <Term term="drawdown">drawdown</Term></>} value={pct(m.max_drawdown)} sub={<>SPY <span className="num">{pct(m.spy_max_drawdown)}</span></>} />
-      <Tile label={<Term term="volatility">Volatility</Term>} value={pct(m.volatility)} sub={<>SPY <span className="num">{pct(m.spy_volatility)}</span> · per year</>} />
+      <Tile
+        label={<><span className="max-sm:hidden">Max </span><Term term="drawdown">drawdown</Term></>}
+        value={fixedPct(m.max_drawdown)}
+        sub={<>SPY <span className="num">{fixedPct(m.spy_max_drawdown)}</span></>}
+      />
+      <Tile
+        label={<Term term="volatility">Volatility</Term>}
+        value={fixedPct(m.volatility)}
+        sub={<>SPY <span className="num">{fixedPct(m.spy_volatility)}</span><span className="max-sm:hidden"> · per year</span></>}
+      />
       <Tile
         label={<Term term="hit rate">Hit rate</Term>}
-        value={pct(m.hit_rate, 0)}
+        value={fixedPct(m.hit_rate, 0)}
         sub={wins != null ? <>Beat SPY in <span className="num">{wins}</span> of <span className="num">{m.periods}</span> copied periods</> : "—"}
       />
     </div>
@@ -85,6 +94,17 @@ function CoverageLine({ row, m }: { row: ScoreRow; m: Metrics }) {
         </>
       )}
     </p>
+  );
+}
+
+/** "4 of 35": figures in the mono face, the word in the sans so it does not read as code. */
+function OfTotal({ n, total }: { n: number; total: number }) {
+  return (
+    <>
+      {n}
+      <span className="font-sans text-[0.7em] font-normal tracking-normal text-muted"> of </span>
+      {total}
+    </>
   );
 }
 
@@ -123,12 +143,12 @@ function Unscored({ row }: { row: ScoreRow }) {
           />
           <Tile
             label="Copyable filings"
-            value={`${copied} of ${total}`}
+            value={<OfTotal n={copied} total={total} />}
             sub={<>at least <span className="num">{pct(COVERAGE_MIN, 0)}</span> of the top 10 priced</>}
           />
           <Tile
             label="Needed to be ranked"
-            value={`${neededPeriods(total)} of ${total}`}
+            value={<OfTotal n={neededPeriods(total)} total={total} />}
             sub={<><span className="num">{pct(SCORABLE_MIN, 0)}</span> of its filings</>}
           />
         </div>
@@ -180,8 +200,8 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
           {!scored ? (
             <>
               <Unscored row={row} />
-              <div className="mt-6 text-[13px]">
-                <Link href={`/fund/${row.slug}/`} className="font-medium text-text hover:underline hover:underline-offset-4">
+              <div className="mt-4 text-[13px]">
+                <Link href={`/fund/${row.slug}/`} className="inline-flex min-h-10 items-center font-medium text-text hover:underline hover:underline-offset-4">
                   What {row.name} owns now →
                 </Link>
               </div>
@@ -189,15 +209,16 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
           ) : m ? (
             <>
               <div className="mt-8 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <span className="num text-[36px] font-medium leading-none tracking-[-0.03em] text-text sm:text-[44px]">{dollars(START_CASH * (1 + m.total_return))}</span>
+                {/* sans tabular figures for the headline: Geist Mono gives a comma a full cell ("$76 ,186") at this size */}
+                <span className="text-[36px] font-semibold leading-none tracking-[-0.03em] text-text tabular-nums sm:text-[44px]">{dollars(START_CASH * (1 + m.total_return))}</span>
                 <span className="text-[14px] text-muted">
-                  vs <span className="num text-text">{dollars(START_CASH * (1 + m.spy_total_return))}</span> in <Term term="SPY">SPY</Term>
+                  vs <span className="font-medium text-text tabular-nums">{dollars(START_CASH * (1 + m.spy_total_return))}</span> in <Term term="SPY">SPY</Term>
                 </span>
               </div>
               <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
                 <span>
                   $10,000 copying <span className="text-text">{row.name}</span>, {date(m.start)} to {date(m.end)} ·{" "}
-                  <span className="num">{m.years.toFixed(1)}</span> years
+                  {m.years.toFixed(1)} years
                 </span>
                 <StyleTag style={row.style} />
               </p>
@@ -221,11 +242,12 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
                 <Tiles m={m} />
               </div>
 
-              <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-[13px]">
-                <Link href={`/fund/${row.slug}/`} className="font-medium text-text hover:underline hover:underline-offset-4">
+              {/* 40px rows so each link is a full tap target on a phone */}
+              <div className="mt-3 flex flex-wrap gap-x-6 text-[13px]">
+                <Link href={`/fund/${row.slug}/`} className="inline-flex min-h-10 items-center font-medium text-text hover:underline hover:underline-offset-4">
                   What {row.name} owns now →
                 </Link>
-                <Link href={`/battle/?a=${row.slug}`} className="font-medium text-accent hover:underline hover:underline-offset-4">
+                <Link href={`/battle/?a=${row.slug}`} className="inline-flex min-h-10 items-center font-medium text-accent hover:underline hover:underline-offset-4">
                   Race it against another fund →
                 </Link>
               </div>

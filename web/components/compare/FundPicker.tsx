@@ -100,7 +100,7 @@ export function FundPicker({ funds, value, slot, taken, onPick, onRemove, placeh
           className={cx(
             "press flex h-14 w-full min-w-0 items-center gap-3 rounded-[14px] border bg-surface px-3 text-left",
             open ? "border-border-strong" : "border-border hover:border-border-strong",
-            onRemove && "pr-11",
+            onRemove && "pr-12",
           )}
         >
           {current ? (
@@ -127,7 +127,7 @@ export function FundPicker({ funds, value, slot, taken, onPick, onRemove, placeh
             type="button"
             onClick={onRemove}
             aria-label={`Remove ${current?.name ?? "fund"} from the comparison`}
-            className="press absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+            className="press absolute right-1.5 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
           >
             <svg aria-hidden width="12" height="12" viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
           </button>

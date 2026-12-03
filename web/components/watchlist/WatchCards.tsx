@@ -35,13 +35,26 @@ function NewFilingBadge() {
   );
 }
 
+/** The fund has not filed for the newest quarter yet, so its card shows an older filing. */
+function NoFilingBadge({ quarter }: { quarter: string }) {
+  return (
+    <span className="inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-2 text-[11px] font-medium text-muted">
+      <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        <circle cx="8" cy="8" r="6.25" />
+        <path d="M8 4.75V8l2 1.5" />
+      </svg>
+      No {quarterLabel(quarter)} filing
+    </span>
+  );
+}
+
 function RemoveButton({ label, onRemove }: { label: string; onRemove: (keyboard: boolean) => void }) {
   return (
     <button
       type="button"
       onClick={(e) => onRemove(e.detail === 0)}
       aria-label={`Remove ${label} from watchlist`}
-      className="press -mr-1.5 -mt-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+      className="press -mr-2 -mt-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
         <path d="M6 6l12 12M18 6L6 18" />
@@ -52,7 +65,14 @@ function RemoveButton({ label, onRemove }: { label: string; onRemove: (keyboard:
 
 // ---------------------------------------------------------------- funds
 
-export function FundWatchCard({ slug, fund, fresh, onRemove }: { slug: string; fund: WatchFund | undefined; fresh: boolean; onRemove: (keyboard: boolean) => void }) {
+export function FundWatchCard({ slug, fund, fresh, latestQuarter, onRemove }: {
+  slug: string;
+  fund: WatchFund | undefined;
+  fresh: boolean;
+  /** the newest quarter in the data, to flag funds whose last filing is older */
+  latestQuarter: string;
+  onRemove: (keyboard: boolean) => void;
+}) {
   const { data, error } = useData<FundQuarterDetail>(fund ? `fund/${slug}/${fund.lq}.json` : null);
 
   if (!fund) {
@@ -86,6 +106,7 @@ export function FundWatchCard({ slug, fund, fresh, onRemove }: { slug: string; f
             <span className="truncate">{fund.manager}</span>
             <StyleTag style={fund.style} />
             {fresh && <NewFilingBadge />}
+            {fund.lq < latestQuarter && <NoFilingBadge quarter={latestQuarter} />}
           </div>
         </div>
         <RemoveButton label={fund.name} onRemove={onRemove} />
@@ -95,11 +116,14 @@ export function FundWatchCard({ slug, fund, fresh, onRemove }: { slug: string; f
         <Label>Reported value · {quarterLabel(fund.lq)}</Label>
         <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{money(fund.v)}</div>
         <div className="mt-2 text-[12px] text-muted">
-          <span className="num">{fund.n}</span> stock positions · filed {date(fund.f)}
+          <span className="num">{fund.n}</span> stock positions · <span className="whitespace-nowrap">filed {date(fund.f)}</span>
           {change !== null && fund.pq && (
             <>
               {" "}
-              · <span className="num">{signedPct(change)}</span> vs {quarterLabel(fund.pq)}
+              ·{" "}
+              <span className="whitespace-nowrap">
+                <span className="num">{signedPct(change)}</span> vs {quarterLabel(fund.pq)}
+              </span>
             </>
           )}
         </div>
@@ -123,7 +147,9 @@ export function FundWatchCard({ slug, fund, fresh, onRemove }: { slug: string; f
                 <div key={c} className="min-w-0">
                   <dt className="sr-only">{{ NEW: "New positions", ADD: "Added to", TRIM: "Trimmed", EXIT: "Exited" }[c]}</dt>
                   <dd>
-                    <div className="num text-[20px] font-medium leading-none text-text">{data.moveCounts![c as ChangeType]}</div>
+                    <div className={cx("num text-[20px] font-medium leading-none", data.moveCounts![c as ChangeType] ? "text-text" : "text-muted")}>
+                      {data.moveCounts![c as ChangeType]}
+                    </div>
                     <ChangeChip c={c} className="mt-2" />
                   </dd>
                 </div>
@@ -132,8 +158,8 @@ export function FundWatchCard({ slug, fund, fresh, onRemove }: { slug: string; f
             {top.length > 0 ? (
               <ul className="mt-5 divide-y divide-border" aria-label="Three largest moves by dollar value">
                 {top.map((m) => (
-                  <li key={`${m.c}-${m.k}`} className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 py-2.5">
-                    <ChangeChip c={m.c} />
+                  <li key={`${m.c}-${m.k}`} className="grid grid-cols-[60px_minmax(0,1fr)_auto] items-center gap-3 py-2.5">
+                    <ChangeChip c={m.c} className="justify-self-start" />
                     <TickerLink s={m.s} t={m.t} n={m.n} className="text-[13px]" />
                     <span className="num text-right text-[13px] text-text">{signedMoney(m.vd)}</span>
                   </li>
@@ -216,9 +242,21 @@ export function StockWatchCard({ slug, funds, isFresh, onRemove }: {
             <div className="mt-2 flex items-baseline gap-3">
               <span className="num text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{last.holders}</span>
               {delta !== null && prev && (
-                <span className={cx("text-[13px]", delta > 0 ? "text-buy" : delta < 0 ? "text-sell" : "text-muted")}>
-                  {delta > 0 ? "▲ up" : delta < 0 ? "▼ down" : "unchanged"}
-                  {delta !== 0 && <span className="num"> {Math.abs(delta)}</span>} <span className="text-muted">from <span className="num">{prev.holders}</span> in {quarterLabel(prev.q)}</span>
+                <span className="text-[13px] text-muted">
+                  <span className={cx("font-medium", delta > 0 ? "text-buy" : delta < 0 ? "text-sell" : "text-muted")}>
+                    {delta > 0 ? (
+                      <>
+                        <span aria-hidden>▲ </span>Up <span className="num">{delta}</span>
+                      </>
+                    ) : delta < 0 ? (
+                      <>
+                        <span aria-hidden>▼ </span>Down <span className="num">{-delta}</span>
+                      </>
+                    ) : (
+                      "Unchanged"
+                    )}
+                  </span>{" "}
+                  from <span className="num">{prev.holders}</span> in {quarterLabel(prev.q)}
                 </span>
               )}
             </div>

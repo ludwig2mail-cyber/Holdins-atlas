@@ -61,7 +61,7 @@ export function HoldingsMap({ fund, q, name }: { fund: Fund | undefined; q: stri
             <button
               type="button"
               onClick={() => setLocal({ base: q, q })}
-              className="press rounded-full border border-border px-3 py-1 text-[12px] font-medium text-text hover:border-border-strong"
+              className="press inline-flex h-10 items-center rounded-full border border-border px-4 text-[12px] font-medium text-text hover:border-border-strong sm:h-7 sm:px-3"
             >
               Back to {quarterLabel(q)}
             </button>

@@ -20,7 +20,7 @@ export function SectorMix({ sectors, loading, q }: { sectors: Record<string, num
         right={
           <ul className="flex gap-4 text-[12px] text-muted" aria-label="Chart key">
             <li className="flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-2.5 rounded-[3px] bg-accent" />This fund</li>
-            {spx && <li className="flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-2.5 rounded-[3px]" style={{ background: "var(--muted)" }} />S&amp;P 500</li>}
+            {spx && <li className="flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-2.5 rounded-[3px]" style={{ background: "color-mix(in srgb, var(--muted) 72%, var(--surface))" }} />S&amp;P 500</li>}
           </ul>
         }
       />

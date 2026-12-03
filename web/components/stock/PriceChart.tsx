@@ -1,12 +1,15 @@
 "use client";
-// Weekly adjusted close with one dot per quarter end. Dot size = funds holding; the selected quarter is filled
-// and labelled. The line is static across quarter changes, only the dots morph.
-import { useMemo } from "react";
+// Weekly adjusted close with one dot per quarter end. Dot size = funds holding; the selected quarter is filled and
+// marked by a thin vertical guide labelled above the plot, so the label never sits on the price line.
+// The line is static across quarter changes, only the dots and the guide move.
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import type { EChartsType } from "echarts/core";
 import EChart, { axisStyle, tipRow, tipTitle } from "../charts/EChart";
 import { date, quarterLabel } from "@/lib/format";
 import { useQuarter } from "@/lib/state";
 import type { StockFile } from "@/lib/types";
 import { periodEndOf } from "../ui";
+import { fundsN } from "./format";
 
 type Point = { q: string; d: string; p: number; h: number };
 
@@ -26,6 +29,21 @@ function quarterPoints(prices: StockFile["prices"], ownership: StockFile["owners
   return out;
 }
 
+const NARROW = "(max-width: 639px)";
+
+/** Phones get smaller dots: at 375px, 35 full-size quarter dots bury the price line. */
+function useNarrow(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia(NARROW);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(NARROW).matches,
+    () => false,
+  );
+}
+
 const usd = (v: number) => `$${v >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(2)}`;
 
 export default function PriceChart({ prices, ownership, quarter, label }: {
@@ -33,23 +51,46 @@ export default function PriceChart({ prices, ownership, quarter, label }: {
 }) {
   const { setQuarter } = useQuarter();
   const points = useMemo(() => quarterPoints(prices, ownership), [prices, ownership]);
+  const narrow = useNarrow();
   const maxH = Math.max(1, ...points.map((p) => p.h));
-  const size = (h: number) => (h === 0 ? 5 : 6 + 10 * Math.sqrt(h / maxH));
+  const size = (h: number) => (narrow ? (h === 0 ? 3 : 3 + 4 * Math.sqrt(h / maxH)) : h === 0 ? 4 : 5 + 9 * Math.sqrt(h / maxH));
   const sel = points.find((p) => p.q === quarter);
+  // keep the guide's label inside the chart near either edge
+  const t0 = Date.parse(prices[0][0]);
+  const span = Math.max(1, Date.parse(prices[prices.length - 1][0]) - t0);
+  const edge = (d: string) => {
+    const f = (Date.parse(d) - t0) / span;
+    return f > 0.85 ? "right" : f < 0.12 ? "left" : "center";
+  };
+
+  // A tap anywhere in a dot's column selects that quarter: the dots are 3-7px on phones, far below a usable target.
+  const live = useRef({ points, setQuarter });
+  useEffect(() => {
+    live.current = { points, setQuarter };
+  });
+  const onReady = (inst: EChartsType) => {
+    inst.getZr().on("click", (e) => {
+      const px: [number, number] = [e.offsetX, e.offsetY];
+      if (!inst.containPixel("grid", px)) return;
+      let best: Point | null = null;
+      let bestDx = 14;
+      for (const p of live.current.points) {
+        const x = (inst.convertToPixel("grid", [p.d, p.p]) as number[])[0];
+        const dx = Math.abs(x - px[0]);
+        if (dx < bestDx) [best, bestDx] = [p, dx];
+      }
+      if (best) live.current.setQuarter(best.q);
+    });
+  };
 
   return (
     <EChart
       className="h-[240px] w-full sm:h-[300px]"
       ariaLabel={`Weekly price of ${label} from ${date(prices[0][0])} to ${date(prices[prices.length - 1][0])}, with the number of tracked funds holding it at each quarter end${sel ? `. ${quarterLabel(sel.q)}: ${sel.h} funds at ${usd(sel.p)}` : ""}.`}
-      deps={[prices, points, quarter]}
-      onEvents={{
-        click: (p) => {
-          const x = p as { seriesId?: string; dataIndex: number };
-          if (x.seriesId === "owners") setQuarter(points[x.dataIndex].q);
-        },
-      }}
+      deps={[prices, points, quarter, narrow]}
+      onReady={onReady}
       option={(c) => ({
-        grid: { left: 4, right: 12, top: 28, bottom: 4, containLabel: true },
+        grid: { left: 4, right: 12, top: 32, bottom: 4, containLabel: true },
         xAxis: {
           type: "time",
           ...axisStyle(c),
@@ -89,6 +130,25 @@ export default function PriceChart({ prices, ownership, quarter, label }: {
             lineStyle: { color: c.accent, width: 1.5 },
             emphasis: { disabled: true },
             z: 2,
+            // the selected quarter: a quiet full-height guide, labelled in the top margin above the plot
+            markLine: {
+              silent: true,
+              symbol: "none",
+              animation: false,
+              lineStyle: { color: c.muted, type: [3, 3], width: 1, opacity: 0.6 },
+              label: {
+                show: true,
+                position: "end",
+                distance: 6,
+                align: sel ? edge(sel.d) : "center",
+                color: c.text,
+                fontSize: 11,
+                fontWeight: 600,
+                fontFamily: "var(--font-geist-mono), ui-monospace",
+                formatter: sel ? `${quarterLabel(sel.q)} · ${fundsN(sel.h)}` : "",
+              },
+              data: sel ? [{ xAxis: sel.d }] : [],
+            },
           },
           {
             id: "owners",
@@ -101,19 +161,7 @@ export default function PriceChart({ prices, ownership, quarter, label }: {
                 symbolSize: on ? size(p.h) + 4 : size(p.h),
                 itemStyle: on
                   ? { color: c.accent, borderColor: c.surface, borderWidth: 2, opacity: 1 }
-                  : { color: c.surface, borderColor: c.accent, borderWidth: 1.25, opacity: 0.9 },
-                label: on
-                  ? {
-                    show: true,
-                    position: "top",
-                    distance: 6,
-                    formatter: `${p.h} fund${p.h === 1 ? "" : "s"}`,
-                    color: c.text,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    fontFamily: "var(--font-geist-mono), ui-monospace",
-                  }
-                  : { show: false },
+                  : { color: c.surface, borderColor: c.accent, borderWidth: 1, opacity: 0.85 },
               };
             }),
             cursor: "pointer",

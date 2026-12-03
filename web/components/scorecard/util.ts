@@ -86,6 +86,20 @@ export function yearTick(v: number): string {
   return d.getMonth() === 0 && d.getDate() === 1 ? String(d.getFullYear()) : "";
 }
 
+/** Percent with a fixed number of decimals ("−34.0%", never "−34%"), so a column of figures lines up. */
+export function fixedPct(v: number | null | undefined, digits = 1): string {
+  if (v == null || !isFinite(v)) return "—";
+  const s = `${Math.abs(v * 100).toFixed(digits)}%`;
+  return v < 0 && Number(s.slice(0, -1)) !== 0 ? `−${s}` : s;
+}
+
+/** A difference of two rates in percentage points: "+15.9 pts", "−0.8 pts". */
+export function pts(v: number | null | undefined): string {
+  if (v == null || !isFinite(v)) return "—";
+  const a = Math.abs(v * 100).toFixed(1);
+  return `${v > 0 && a !== "0.0" ? "+" : v < 0 && a !== "0.0" ? "−" : ""}${a} pts`;
+}
+
 /** "×2.85" */
 export function multiple(v: number): string {
   return `×${v.toFixed(2)}`;
@@ -265,4 +279,16 @@ export function totalPct(v: number | null | undefined): string {
   if (v == null || !isFinite(v)) return "—";
   const s = `${Math.abs(v * 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}%`;
   return v > 0 ? `+${s}` : v < 0 ? `−${s}` : s;
+}
+
+// Generic suffixes add length, not meaning, at a line end: "Tiger Global Management" reads as "Tiger Global".
+const SUFFIX = /\s+(management|capital|asset|investments?|group|partners|associates|advisors|holdings|trust|corp|company|lp|llc|inc\.?|co\.?|&)$/i;
+export function shortName(s: string, max = 19): string {
+  let out = s.trim();
+  for (let i = 0; i < 4; i++) {
+    const next = out.replace(SUFFIX, "");
+    if (next === out || !next.includes(" ") && next.length < 4) break;
+    out = next;
+  }
+  return out.length > max ? out.slice(0, max - 1).trimEnd() + "…" : out;
 }

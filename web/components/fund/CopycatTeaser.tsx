@@ -10,7 +10,7 @@ import { Card, Label, SectionHeading, Skeleton, Term } from "../ui";
 import { ScoreTerm } from "../scorecard/ScoreTerm";
 import { SCORABLE_MIN, cashPeriods, neededPeriods, reasonText, shortOfPrices, statusOfFund } from "../scorecard/util";
 
-const CurveChart = dynamic(() => import("./CurveChart"), { ssr: false, loading: () => <Skeleton className="h-[220px]" /> });
+const CurveChart = dynamic(() => import("./CurveChart"), { ssr: false, loading: () => <Skeleton className="h-[220px] lg:h-auto lg:min-h-[240px] lg:flex-1" /> });
 
 export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: string }) {
   if (!fund) {
@@ -38,7 +38,8 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
           sub={<>A hypothetical copy of the top 10 holdings, bought the day after each filing became public, versus <Term term="SPY">SPY</Term>.</>}
           right={scorecardLink}
         />
-        <Card className={`grid gap-6 p-5 sm:p-6 lg:gap-10 ${short ? "lg:grid-cols-[minmax(0,1fr)_260px]" : ""}`}>
+        {/* text first, then the two figures in a row: a side column left a tall empty block under the short paragraph */}
+        <Card className="grid gap-6 p-5 sm:p-6">
           <div className="min-w-0">
             <div className="text-[15px] font-medium text-text">
               {short ? (
@@ -60,7 +61,7 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
             </p>
           </div>
           {short && (
-            <div className="grid grid-cols-2 gap-6 lg:grid-cols-1 lg:border-l lg:border-border lg:pl-10">
+            <div className="grid grid-cols-2 gap-6 border-t border-border pt-6 sm:grid-cols-[repeat(2,minmax(0,240px))] sm:gap-10">
               <div>
                 <Label className="[&_button]:[text-transform:inherit]"><ScoreTerm term="price coverage">Price coverage</ScoreTerm></Label>
                 <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{pct(status.coverage, 0)}</div>
@@ -68,8 +69,10 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
               </div>
               <div>
                 <Label>Copyable filings</Label>
-                <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">
-                  {status.scorablePeriods} of {status.periods}
+                <div className="mt-2 whitespace-nowrap text-[28px] font-medium leading-none tracking-[-0.02em] text-text">
+                  <span className="num">{status.scorablePeriods}</span>
+                  <span className="text-[0.55em] font-normal tracking-normal text-muted"> of </span>
+                  <span className="num">{status.periods}</span>
                 </div>
                 <div className="mt-2 text-[12px] text-muted">
                   <span className="num">{neededPeriods(status.periods)}</span> needed to be scored
@@ -97,19 +100,20 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
         right={scorecardLink}
       />
       <Card className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_260px] lg:gap-10">
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-col">
           <ul className="mb-3 flex gap-4 text-[12px] text-muted" aria-label="Chart key">
             <li className="flex items-center gap-1.5"><span aria-hidden className="h-[2px] w-3.5 rounded-full bg-accent" />Copy of {name}</li>
             <li className="flex items-center gap-1.5"><span aria-hidden className="h-[2px] w-3.5 rounded-full" style={{ background: "var(--muted)" }} />SPY</li>
           </ul>
-          <CurveChart curve={s.curve} name={name} />
+          {/* fills the column on desktop so the chart is as tall as the figures beside it */}
+          <CurveChart curve={s.curve} name={name} className="h-[220px] w-full lg:h-auto lg:min-h-[240px] lg:flex-1" />
         </div>
         <div className="flex flex-col gap-6 lg:border-l lg:border-border lg:pl-10">
           <div className="grid grid-cols-2 gap-6 lg:grid-cols-1">
             <div>
               <Label>Copycat <Term term="CAGR">CAGR</Term></Label>
               <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{pct(m.cagr)}</div>
-              <div className="num mt-2 text-[12px] text-muted">per year over {m.years.toFixed(1)} years</div>
+              <div className="mt-2 text-[12px] text-muted">per year over <span className="num">{m.years.toFixed(1)}</span> years</div>
             </div>
             <div>
               <Label>SPY CAGR</Label>

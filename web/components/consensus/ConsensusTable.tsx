@@ -4,9 +4,8 @@
 // A quarter can hold thousands of rows, so only the first TABLE_PAGE render; "Show more" adds a page at a time.
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { money, pct, signedMoney } from "@/lib/format";
 import { ChangeChip, FundAvatar, Label, StyleTag, TickerLink, cx } from "../ui";
-import { TABLE_PAGE, int, type Derived, type FundInfo } from "./compute";
+import { TABLE_PAGE, TABLE_PAGE_PHONE, int, signedUsd, usd, usePhone, weightPct, type Derived, type FundInfo } from "./compute";
 
 type SortKey = "rank" | "stock" | "buyers" | "added" | "holders" | "sellers";
 
@@ -42,13 +41,16 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
   reveal?: string | null;
 }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "rank", dir: 1 });
-  const [limit, setLimit] = useState(TABLE_PAGE);
-  // new rows (quarter or filter change) start again from the first page
+  // phones stack every row as a card, so they page in smaller steps
+  const page = usePhone() ? TABLE_PAGE_PHONE : TABLE_PAGE;
+  // pages shown so far; new rows (quarter or filter change) start again from the first page
+  const [pages, setPages] = useState(1);
   const [seen, setSeen] = useState(rows);
   if (seen !== rows) {
     setSeen(rows);
-    setLimit(TABLE_PAGE);
+    setPages(1);
   }
+  const limit = pages * page;
   // key of the first row added by a keyboard "Show more": focus moves there so the reader keeps their place
   const focusKey = useRef<string | null>(null);
 
@@ -77,7 +79,7 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
 
   const showMore = (e: React.MouseEvent) => {
     const next = sorted[lim];
-    setLimit(lim + TABLE_PAGE);
+    setPages(Math.ceil(lim / page) + 1);
     if (e.detail === 0 && next) focusKey.current = next.k;
   };
 
@@ -93,19 +95,24 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
       {/* phones: sort as a select, rows as cards */}
       <div className="mb-3 flex items-center justify-end gap-2 sm:hidden">
         <label htmlFor="cons-sort" className="text-[12px] text-muted">Sort by</label>
-        <select id="cons-sort" value={`${sort.key}:${sort.dir}`}
-          onChange={(e) => {
-            const [key, dir] = e.target.value.split(":");
-            setSort({ key: key as SortKey, dir: Number(dir) as 1 | -1 });
-          }}
-          className="h-9 rounded-full border border-border bg-surface px-3 text-[13px] text-text">
-          <option value="rank:1">Rank</option>
-          <option value="buyers:-1">Most funds buying</option>
-          <option value="added:-1">Most $ added</option>
-          <option value="holders:-1">Most holders</option>
-          <option value="sellers:-1">Most sellers</option>
-          <option value="stock:1">Name A–Z</option>
-        </select>
+        {/* same pill as the sector filter above, so the two selects on the page match */}
+        <span className="relative">
+          <select id="cons-sort" value={`${sort.key}:${sort.dir}`}
+            onChange={(e) => {
+              const [key, dir] = e.target.value.split(":");
+              setSort({ key: key as SortKey, dir: Number(dir) as 1 | -1 });
+            }}
+            className="h-10 cursor-pointer appearance-none rounded-full border border-border bg-surface pl-3 pr-8 text-[13px] font-medium text-text hover:border-border-strong">
+            <option value="rank:1">Rank</option>
+            <option value="buyers:-1">Most funds buying</option>
+            <option value="added:-1">Most $ added</option>
+            <option value="holders:-1">Most holders</option>
+            <option value="sellers:-1">Most sellers</option>
+            <option value="stock:1">Name A–Z</option>
+          </select>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden
+            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"><path d="m6 9 6 6 6-6" /></svg>
+        </span>
       </div>
 
       <ul className="space-y-3 sm:hidden">
@@ -113,38 +120,41 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
           const isOpen = open.has(r.k);
           return (
             <li key={r.k} data-cons-key={r.k} className="scroll-mt-24 rounded-[14px] border border-border bg-surface">
-              <div className="p-4">
-                <div className="flex items-baseline gap-3">
-                  <span className="num w-6 shrink-0 text-[13px] text-muted">{r.rank}</span>
-                  <TickerLink s={r.s} t={r.t} n={r.n} className="text-[15px]" />
+              <div className="py-4 pl-4 pr-2">
+                <div className="flex items-start gap-3">
+                  <span className="num w-6 shrink-0 pt-[11px] text-[13px] leading-none text-muted">{r.rank}</span>
+                  <div className="min-w-0 flex-1 pt-2">
+                    <TickerLink s={r.s} t={r.t} n={r.n} className="text-[15px]" />
+                    <div className="mt-1 truncate text-[12px] text-muted">{r.sec}{r.etf ? " · ETF" : ""}</div>
+                  </div>
+                  <button type="button" onClick={toggle(r)} aria-expanded={isOpen} aria-controls={`cons-m-${r.k}`}
+                    aria-label={`${isOpen ? "Hide" : "Show"} the ${r.buyers} funds buying ${r.t ?? r.n}`}
+                    className={cx("press flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-muted hover:text-text",
+                      isOpen ? "border-border-strong bg-surface-2 text-text" : "border-border")}>
+                    <Chevron open={isOpen} />
+                  </button>
                 </div>
-                <div className="mt-1 pl-9 text-[12px] text-muted">{r.sec}{r.etf ? " · ETF" : ""}</div>
-                <dl className="mt-4 grid grid-cols-3 gap-3 pl-9">
+                <dl className="mt-3 grid grid-cols-3 gap-3 pl-9 pr-2">
                   <div>
                     <dt><Label className="text-[11px]">Buying</Label></dt>
                     <dd className="num mt-1 text-[15px] text-text">{r.buyers}</dd>
                   </div>
                   <div>
                     <dt><Label className="text-[11px]">$ added</Label></dt>
-                    <dd className="num mt-1 text-[15px] text-text">{money(r.added)}</dd>
+                    <dd className="num mt-1 text-[15px] text-text">{usd(r.added)}</dd>
                   </div>
                   <div>
                     <dt><Label className="text-[11px]">Holders</Label></dt>
                     <dd className="num mt-1 text-[15px] text-text">{r.holders}</dd>
                   </div>
                 </dl>
-                <div className="mt-3 pl-9">
+                <div className="mt-3 pl-9 pr-2">
                   <Dots r={r} max={maxDots} />
-                  <div className="num mt-1.5 text-[12px] text-muted">
-                    {r.newBuyers > 0 && <>✦ {r.newBuyers} new · </>}
-                    ▲ {r.buyers - r.newBuyers} added · {r.sellers}{r.sellersExact ? "" : "+"} seller{r.sellers === 1 && r.sellersExact ? "" : "s"}
+                  <div className="mt-1.5 text-[12px] text-muted">
+                    {r.newBuyers > 0 && <><span aria-hidden>✦ </span><span className="num">{r.newBuyers}</span> new · </>}
+                    {r.buyers > r.newBuyers && <><span aria-hidden>▲ </span><span className="num">{r.buyers - r.newBuyers}</span> added · </>}<span className="num">{r.sellers}{r.sellersExact ? "" : "+"}</span> seller{r.sellers === 1 && r.sellersExact ? "" : "s"}
                   </div>
                 </div>
-                <button type="button" onClick={toggle(r)} aria-expanded={isOpen} aria-controls={`cons-m-${r.k}`}
-                  className="press mt-4 ml-9 inline-flex h-9 items-center gap-2 rounded-full border border-border px-3 text-[13px] font-medium text-text hover:border-border-strong">
-                  {isOpen ? "Hide funds" : `Show ${r.buyers} fund${r.buyers === 1 ? "" : "s"}`}
-                  <Chevron open={isOpen} />
-                </button>
               </div>
               {isOpen && (
                 <div id={`cons-m-${r.k}`} className={cx("border-t border-border px-4 py-4", open.get(r.k) && "cons-open")}>
@@ -178,7 +188,7 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
                   <th key={c.key} scope="col" aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
                     className={cx("px-3 py-3 font-medium first:pl-5", c.align === "right" ? "text-right" : "text-left", c.cls)}>
                     <button type="button" onClick={() => onSort(c.key)}
-                      className={cx("inline-flex items-center gap-1 text-[12px] uppercase tracking-[0.06em] hover:text-text", active ? "text-text" : "text-muted")}>
+                      className={cx("inline-flex items-center gap-1 align-top text-[12px] uppercase tracking-[0.06em] hover:text-text", active ? "text-text" : "text-muted")}>
                       {/* the arrow sits on the inner side so right-aligned labels line up with their numbers */}
                       {c.align === "right" && arrow}
                       {c.label}
@@ -213,7 +223,7 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
                       {r.newBuyers > 0 ? `${r.newBuyers} new position${r.newBuyers === 1 ? "" : "s"}` : "all added shares"}
                     </div>
                   </td>
-                  <td className="num px-3 py-3.5 text-right align-top text-[14px] text-text">{money(r.added)}</td>
+                  <td className="num px-3 py-3.5 text-right align-top text-[14px] text-text">{usd(r.added)}</td>
                   <td className="num px-3 py-3.5 text-right align-top text-[14px] text-text">{r.holders}</td>
                   <td className="num hidden px-3 py-3.5 text-right align-top text-[14px] md:table-cell">
                     <span className={r.sellers ? "text-text" : "text-muted"}>{r.sellers}{r.sellersExact ? "" : "+"}</span>
@@ -248,7 +258,7 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
         {left > 0 && (
           <button type="button" onClick={showMore}
             className="press h-10 rounded-full border border-border px-5 text-[13px] font-medium text-text hover:border-border-strong">
-            Show <span className="num">{Math.min(TABLE_PAGE, left)}</span> more
+            Show <span className="num">{Math.min(page, left)}</span> more
           </button>
         )}
       </div>
@@ -301,13 +311,13 @@ function Detail({ r, funds }: { r: Derived; funds: Map<string, FundInfo> }) {
               <Link href={`/fund/${b.f}/`} className="flex min-w-0 items-center gap-3 rounded hover:underline hover:decoration-border-strong hover:underline-offset-4">
                 <FundAvatar initials={f?.initials ?? b.f.slice(0, 2).toUpperCase()} size={26} />
                 <span className="truncate text-[13px] font-medium text-text">{f?.name ?? b.f}</span>
-                {f && <StyleTag style={f.style} className="hidden lg:inline-flex" />}
+                {f && <span className="hidden shrink-0 lg:inline-flex"><StyleTag style={f.style} /></span>}
               </Link>
               <span className="justify-self-end sm:justify-self-start"><ChangeChip c={b.c} /></span>
-              <span className="num col-start-1 pl-[38px] text-[12px] text-muted sm:col-start-auto sm:pl-0 sm:text-right sm:text-[13px] sm:text-text">
-                {signedMoney(b.vd)}<span className="sm:hidden"> · {pct(b.wa)} of portfolio</span>
+              <span className="col-span-2 pl-[38px] text-[12px] text-muted sm:col-span-1 sm:pl-0 sm:text-right sm:text-[13px] sm:text-text">
+                <span className="num">{signedUsd(b.vd)}</span><span className="sm:hidden"> · <span className="num">{weightPct(b.wa)}</span> of portfolio</span>
               </span>
-              <span className="num hidden text-right text-[13px] text-muted sm:block">{pct(b.wa)}</span>
+              <span className="num hidden text-right text-[13px] text-muted sm:block">{weightPct(b.wa)}</span>
             </li>
           );
         })}
@@ -319,7 +329,7 @@ function Detail({ r, funds }: { r: Derived; funds: Map<string, FundInfo> }) {
             <Link key={s.f} href={`/fund/${s.f}/`} className="inline-flex items-center gap-1.5 rounded hover:text-text">
               <ChangeChip c={s.c} />
               <span className="text-text">{funds.get(s.f)?.name ?? s.f}</span>
-              <span className="num">{money(s.vd)}</span>
+              <span className="num">{usd(s.vd)}</span>
             </Link>
           ))}
           {r.sellersExact

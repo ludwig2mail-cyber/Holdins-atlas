@@ -33,12 +33,20 @@ export function QuarterSelector({ compact = false }: { compact?: boolean }) {
         <select
           value={quarter}
           onChange={(e) => setQuarter(e.target.value)}
-          className={cx("num h-10 cursor-pointer appearance-none rounded-full bg-transparent text-center text-[13px] font-medium text-text sm:h-8", compact ? "w-[80px] sm:w-[72px]" : "w-[84px]")}
+          className={cx("num h-10 cursor-pointer appearance-none rounded-full bg-transparent text-center text-[13px] font-medium text-text sm:h-8",
+            compact ? "w-[88px] pl-3 pr-[22px] text-left sm:w-[72px] sm:px-0 sm:text-center" : "w-[84px]")}
         >
           {[...quarters].reverse().map((q) => (
             <option key={q} value={q} className="bg-surface text-text">{quarterLabel(q)}</option>
           ))}
         </select>
+        {/* phones have no step arrows, so the pill needs a cue that it opens a list */}
+        {compact && (
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted sm:hidden">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        )}
       </label>
       <button type="button" onClick={() => step(1)} disabled={isLatest} aria-label="Next quarter"
         className={cx("press h-8 w-8 items-center justify-center rounded-full text-muted hover:text-text disabled:opacity-30", compact ? "hidden sm:flex" : "flex")}>
@@ -63,82 +71,125 @@ function ThemeToggle({ className }: { className?: string }) {
   );
 }
 
+const ITEM = "flex h-10 w-full items-center rounded-[8px] px-3 text-left text-[14px] text-muted hover:bg-surface-2 hover:text-text sm:h-9 sm:text-[13px]";
+
 function MenuThemeItem({ tabIndex }: { tabIndex: number }) {
   const theme = useTheme();
   return (
-    <button type="button" tabIndex={tabIndex} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-      className="block w-full rounded-[8px] px-3 py-2 text-left text-[13px] text-muted hover:bg-surface-2 hover:text-text sm:hidden">
+    <button type="button" tabIndex={tabIndex} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className={ITEM}>
       {theme === "dark" ? "Light theme" : "Dark theme"}
     </button>
   );
+}
+
+// "⌘K" on Apple keyboards, "Ctrl K" elsewhere. Server render assumes Apple; the client corrects after hydration.
+const noop = () => () => {};
+function useIsMac() {
+  return useSyncExternalStore(noop, () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent), () => true);
 }
 
 export default function TopBar() {
   const path = usePathname();
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => setMenu(false), [path]);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const mac = useIsMac();
+  // close the menu when the route changes (state adjusted during render, not in an effect)
+  const [menuPath, setMenuPath] = useState(path);
+  if (menuPath !== path) {
+    setMenuPath(path);
+    setMenu(false);
+  }
   useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMenu(false);
+      menuBtn.current?.focus();
+    };
     document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
   }, [menu]);
+  const active = (href: string) => path.startsWith(href);
+  const search = () => window.dispatchEvent(new Event("atlas:search"));
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] backdrop-blur-xl">
-      <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-3 px-4 sm:gap-4 sm:px-6">
-        <Link href="/" className="flex shrink-0 items-center gap-2 rounded-md" aria-label="Holdings Atlas home">
+      <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-2 px-4 sm:gap-4 sm:px-6">
+        <Link href="/" className="-ml-1 flex h-10 shrink-0 items-center gap-2 rounded-[10px] px-1" aria-label="Holdings Atlas home">
           <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden>
             <rect x="2" y="2" width="9" height="13" rx="2.5" fill="var(--accent)" />
             <rect x="13" y="2" width="9" height="7" rx="2.5" fill="var(--accent)" opacity=".55" />
             <rect x="13" y="11" width="9" height="11" rx="2.5" fill="var(--accent)" opacity=".3" />
             <rect x="2" y="17" width="9" height="5" rx="2.5" fill="var(--accent)" opacity=".75" />
           </svg>
-          <span className="text-[15px] font-semibold tracking-[-0.01em] text-text">Holdings Atlas</span>
+          {/* the smallest phones keep the mark only, so the controls never push past the edge */}
+          <span className="text-[15px] font-semibold tracking-[-0.01em] text-text max-[359px]:sr-only">Holdings Atlas</span>
         </Link>
         <nav aria-label="Main" className="ml-4 hidden items-center gap-1 lg:flex">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} aria-current={path.startsWith(n.href) ? "page" : undefined}
+            <Link key={n.href} href={n.href} aria-current={active(n.href) ? "page" : undefined}
               className={cx("rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-150",
-                path.startsWith(n.href) ? "bg-surface-2 text-text" : "text-muted hover:text-text")}>
+                active(n.href) ? "bg-surface-2 text-text" : "text-muted hover:text-text")}>
               {n.label}
             </Link>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-2">
-          <button type="button" onClick={() => window.dispatchEvent(new Event("atlas:search"))}
-            className="press hidden h-8 items-center gap-2 rounded-full border border-border px-3 text-[13px] text-muted hover:text-text sm:flex"
-            aria-label="Search (Command K)">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <button type="button" onClick={search}
+            className="press hidden h-8 items-center gap-2 rounded-full border border-border pl-3 pr-2 text-[13px] text-muted hover:border-border-strong hover:text-text sm:flex"
+            aria-keyshortcuts="Meta+K Control+K /">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             Search
-            <kbd className="num ml-2 text-[11px] text-faint">⌘K</kbd>
+            <kbd className="num ml-1 rounded-[6px] border border-border px-1.5 py-px text-[11px] text-muted" aria-hidden>{mac ? "⌘K" : "Ctrl K"}</kbd>
           </button>
-          <button type="button" onClick={() => window.dispatchEvent(new Event("atlas:search"))}
-            className="press flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted sm:hidden" aria-label="Search">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <button type="button" onClick={search}
+            className="press flex h-10 w-10 items-center justify-center rounded-full border border-border text-muted sm:hidden" aria-label="Search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           </button>
           <QuarterSelector compact />
           <ThemeToggle className="hidden sm:flex" />
           <div className="relative" ref={menuRef}>
-            <button type="button" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label="More pages"
-              className="press flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted hover:text-text">
+            <button ref={menuBtn} type="button" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-controls="more-menu" aria-label="More pages"
+              className={cx("press flex h-10 w-10 items-center justify-center rounded-full border text-muted hover:text-text sm:h-8 sm:w-8",
+                menu ? "border-border-strong text-text" : "border-border hover:border-border-strong")}>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 7h16M4 12h16M4 17h16" /></svg>
             </button>
-            <div className={cx("absolute right-0 top-10 w-56 origin-top-right rounded-[12px] border border-border-strong bg-surface p-1.5 shadow-[var(--shadow-lift)]",
-              "transition-[opacity,transform] duration-150 ease-[var(--ease-out)]",
-              menu ? "scale-100 opacity-100" : "pointer-events-none scale-[0.97] opacity-0")}>
-              {[...NAV.map((n) => ({ ...n, mobileOnly: true })), ...MORE.map((n) => ({ ...n, mobileOnly: false }))].map((n) => (
-                <Link key={n.href} href={n.href} tabIndex={menu ? 0 : -1}
-                  className={cx("block rounded-[8px] px-3 py-2 text-[13px] text-muted hover:bg-surface-2 hover:text-text", n.mobileOnly && "lg:hidden")}>
+            <div id="more-menu" className={cx("absolute right-0 top-12 w-60 origin-top-right rounded-[12px] border border-border-strong bg-surface p-1.5 shadow-[var(--shadow-lift)] sm:top-10",
+              "transition-[opacity,transform,visibility] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none",
+              menu ? "scale-100 opacity-100" : "invisible pointer-events-none scale-[0.97] opacity-0")}>
+              {/* primary pages live in the bar from lg up; below that they lead the menu */}
+              <div className="lg:hidden">
+                {NAV.map((n) => (
+                  <Link key={n.href} href={n.href} tabIndex={menu ? 0 : -1} aria-current={active(n.href) ? "page" : undefined}
+                    className={cx(ITEM, active(n.href) && "bg-surface-2 text-text")}>
+                    {n.label}
+                  </Link>
+                ))}
+                <div className="mx-3 my-1.5 h-px bg-border" />
+              </div>
+              {MORE.map((n) => (
+                <Link key={n.href} href={n.href} tabIndex={menu ? 0 : -1} aria-current={active(n.href) ? "page" : undefined}
+                  className={cx(ITEM, active(n.href) && "bg-surface-2 text-text")}>
                   {n.label}
                 </Link>
               ))}
-              <MenuThemeItem tabIndex={menu ? 0 : -1} />
-              <button type="button" tabIndex={menu ? 0 : -1} onClick={() => window.dispatchEvent(new Event("atlas:help"))}
-                className="block w-full rounded-[8px] px-3 py-2 text-left text-[13px] text-muted hover:bg-surface-2 hover:text-text">
-                Keyboard shortcuts <kbd className="num ml-1 text-faint">?</kbd>
-              </button>
+              <div className="pointer-coarse:hidden">
+                <div className="mx-3 my-1.5 h-px bg-border" />
+                <button type="button" tabIndex={menu ? 0 : -1} onClick={() => { setMenu(false); window.dispatchEvent(new Event("atlas:help")); }}
+                  className={cx(ITEM, "justify-between")}>
+                  Keyboard shortcuts <kbd className="num rounded-[6px] border border-border px-1.5 text-[11px] text-muted">?</kbd>
+                </button>
+              </div>
+              <div className="sm:hidden">
+                <div className="mx-3 my-1.5 h-px bg-border" />
+                <MenuThemeItem tabIndex={menu ? 0 : -1} />
+              </div>
             </div>
           </div>
         </div>

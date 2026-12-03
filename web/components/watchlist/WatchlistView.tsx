@@ -66,7 +66,11 @@ export default function WatchlistView({ funds }: { funds: WatchFund[] }) {
         <DataNote
           quarter={meta.latestQuarter}
           filed={meta.latestFilingDate}
-          extra={`each card shows that fund's or stock's newest data; "New filing" = filed within ${FRESH_DAYS} days of the last data update`}
+          extra={
+            mounted && empty
+              ? undefined
+              : `each card uses its own newest filing; "New filing" = filed in the ${FRESH_DAYS} days before the last data update`
+          }
         />
       </div>
 
@@ -78,13 +82,20 @@ export default function WatchlistView({ funds }: { funds: WatchFund[] }) {
         </div>
       ) : empty ? (
         <EmptyState title="Nothing on your watchlist yet">
-          Press <span className="font-medium text-text">Watch</span> on any fund or stock page to follow it here. You&apos;ll see what changed
-          the moment a new filing lands.
-          <span className="mt-5 flex flex-wrap justify-center gap-3">
-            <Link href="/funds/" className="press inline-flex h-10 items-center rounded-full bg-accent px-4 text-[14px] font-medium text-on-accent hover:brightness-110">
+          Press{" "}
+          <span className="mx-0.5 inline-flex h-6 items-center gap-1.5 rounded-full border border-border px-2 align-middle text-[12px] font-medium text-text">
+            <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z" strokeLinejoin="round" />
+            </svg>
+            Watch
+          </span>{" "}
+          on any fund or stock page to follow it here. Each card shows what changed in the newest 13F filing, and flags filings that
+          just came in.
+          <span className="mt-6 flex flex-col items-stretch gap-3 sm:flex-row sm:justify-center">
+            <Link href="/funds/" className="press inline-flex h-10 items-center justify-center rounded-full bg-accent px-4 text-[14px] font-medium text-on-accent hover:brightness-110">
               Browse funds
             </Link>
-            <Link href="/consensus/" className="press inline-flex h-10 items-center rounded-full border border-border px-4 text-[14px] font-medium text-text hover:border-border-strong">
+            <Link href="/consensus/" className="press inline-flex h-10 items-center justify-center rounded-full border border-border px-4 text-[14px] font-medium text-text hover:border-border-strong">
               Open the Consensus Board
             </Link>
           </span>
@@ -104,7 +115,7 @@ export default function WatchlistView({ funds }: { funds: WatchFund[] }) {
                     const f = bySlug.get(slug);
                     return (
                       <motion.li key={slug} {...item} className="min-w-0">
-                        <FundWatchCard slug={slug} fund={f} fresh={isFresh(f?.f)} onRemove={(kb) => remove("funds", slug, kb)} />
+                        <FundWatchCard slug={slug} fund={f} fresh={isFresh(f?.f)} latestQuarter={meta.latestQuarter} onRemove={(kb) => remove("funds", slug, kb)} />
                       </motion.li>
                     );
                   })}
@@ -128,7 +139,7 @@ export default function WatchlistView({ funds }: { funds: WatchFund[] }) {
             </section>
           )}
 
-          <p className="text-[13px] text-muted">
+          <p className="border-t border-border pt-6 text-[13px] text-muted">
             Add more from{" "}
             <Link href="/funds/" className="font-medium text-text hover:underline hover:underline-offset-4">
               all funds

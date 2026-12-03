@@ -49,8 +49,10 @@ export interface Row {
   t: string | null;
   s: string | null;
   n: string;
-  /** weight per fund slot (0 when not held) */
+  /** weight per fund slot (0 when not held; a tiny position can also round to 0, so use `has` for membership) */
   w: number[];
+  /** whether each fund slot holds it at all */
+  has: boolean[];
   /** reported market value (USD) per fund slot (0 when not held) */
   v: number[];
   /** number of selected funds holding it */
@@ -90,12 +92,16 @@ export function compare(holdings: Holding[][]): Comparison {
     for (const h of hs) {
       let r = map.get(h.k);
       if (!r) {
-        r = { k: h.k, t: h.t, s: h.s, n: h.n, w: Array(nf).fill(0), v: Array(nf).fill(0), held: 0, combined: 0 };
+        r = { k: h.k, t: h.t, s: h.s, n: h.n, w: Array(nf).fill(0), v: Array(nf).fill(0), has: Array(nf).fill(false), held: 0, combined: 0 };
         map.set(h.k, r);
       }
       if (!r.t && h.t) r.t = h.t;
       if (!r.s && h.s) r.s = h.s;
-      if (r.w[i] === 0) r.held += 1;
+      // membership, not weight: the export rounds weights, so a small position can carry w = 0
+      if (!r.has[i]) {
+        r.has[i] = true;
+        r.held += 1;
+      }
       r.w[i] += h.w;
       r.v[i] += h.v;
       r.combined += h.w;
@@ -103,13 +109,13 @@ export function compare(holdings: Holding[][]): Comparison {
   });
   const rows = [...map.values()];
   const shared = rows.filter((r) => r.held >= 2).sort((x, y) => y.combined - x.combined);
-  const only = holdings.map((_, i) => rows.filter((r) => r.held === 1 && r.w[i] > 0).sort((x, y) => y.w[i] - x.w[i]));
+  const only = holdings.map((_, i) => rows.filter((r) => r.held === 1 && r.has[i]).sort((x, y) => y.w[i] - x.w[i]));
   const pairs: Pair[] = [];
   for (let a = 0; a < nf; a++) {
     for (let b = a + 1; b < nf; b++) {
       let shared = 0, overlap = 0, wa = 0, wb = 0, va = 0, vb = 0;
       for (const r of rows) {
-        if (r.w[a] > 0 && r.w[b] > 0) {
+        if (r.has[a] && r.has[b]) {
           shared += 1;
           overlap += Math.min(r.w[a], r.w[b]);
           wa += r.w[a];

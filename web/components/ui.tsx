@@ -95,19 +95,15 @@ export function CountUp({ value, format, className }: { value: number; format: (
   const reduced = useReducedMotion();
   const [shown, setShown] = useState<number | null>(null);
   useEffect(() => {
-    if (!inView) return;
-    if (reduced) {
-      setShown(value);
-      return;
-    }
+    if (!inView || reduced) return;
     const ctl = animate(0, value, { duration: 1.1, ease: [0.23, 1, 0.32, 1], onUpdate: setShown });
     return () => ctl.stop();
   }, [inView, value, reduced]);
   return (
-    <span ref={ref} className={cx("num", className)}>
-      {/* reserve the final width so the layout never shifts while counting */}
-      <span className="invisible block h-0 overflow-hidden" aria-hidden>{format(value)}</span>
-      <span aria-hidden>{format(shown ?? 0)}</span>
+    <span ref={ref} className={cx("num inline-grid", className)}>
+      {/* both layers share one grid cell: the invisible final value reserves the width, so nothing shifts while counting */}
+      <span className="invisible [grid-area:1/1]" aria-hidden>{format(value)}</span>
+      <span className="[grid-area:1/1]" aria-hidden>{format(reduced ? value : (shown ?? 0))}</span>
       <span className="sr-only">{format(value)}</span>
     </span>
   );
@@ -150,7 +146,7 @@ export function Term({ term, children }: { term: keyof typeof GLOSSARY | string;
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onClick={() => setOpen((o) => !o)}
-        className="cursor-help underline decoration-dotted decoration-faint underline-offset-[3px]"
+        className="cursor-help underline decoration-dotted decoration-faint underline-offset-[3px] [text-transform:inherit]"
       >
         {children ?? term}
       </button>

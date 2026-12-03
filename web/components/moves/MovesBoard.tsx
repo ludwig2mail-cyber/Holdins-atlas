@@ -101,14 +101,14 @@ export default function MovesBoard() {
             info ? (
               <>
                 <span className="num">{info.filed}</span> of <span className="num">{meta.fundsTracked}</span> funds filed
-                {lastFiled && <>, latest on <span className="num">{date(lastFiled)}</span></>} ·{" "}
-                <Term term="filing deadline">deadline</Term> <span className="num">{date(info.deadline)}</span>
+                {lastFiled && <>, latest on <span className="whitespace-nowrap">{date(lastFiled)}</span></>} ·{" "}
+                <Term term="filing deadline">deadline</Term> <span className="whitespace-nowrap">{date(info.deadline)}</span>
               </>
             ) : undefined
           }
         />
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <Segmented value={kind} counts={data?.moves} onPick={pick} instant={view.instant || reduced} />
+          <Segmented value={kind} onPick={pick} instant={view.instant || reduced} />
           {data && list.length > 0 && (
             <p className="text-[13px] text-muted">
               Top <span className="num">{list.length}</span> by dollar size, across all tracked funds
@@ -149,6 +149,7 @@ export default function MovesBoard() {
                           m={m}
                           fund={fundOf(m.f)}
                           quarter={data.q}
+                          filed={funds.get(m.f)?.q[data.q]?.f ?? null}
                           busy={!!sharing && moveId(sharing) === moveId(m)}
                           onShare={(x) => !sharing && setSharing(x)}
                           enter={intro && i < ENTER.length ? ENTER[i] : undefined}
@@ -214,9 +215,8 @@ const FADE = {
   gone: (instant: boolean) => ({ opacity: 0, transition: { duration: instant ? 0 : 0.12, ease: EASE } }),
 };
 
-function Segmented({ value, counts, onPick, instant }: {
+function Segmented({ value, onPick, instant }: {
   value: Kind;
-  counts: QuarterFile["moves"] | undefined;
   onPick: (k: Kind, instant: boolean) => void;
   instant: boolean;
 }) {
@@ -264,10 +264,6 @@ function Segmented({ value, counts, onPick, instant }: {
             <span aria-hidden className="relative text-[10px]">{x.glyph}</span>
             <span className="relative lg:hidden">{x.short}</span>
             <span className="relative hidden lg:inline">{x.label}</span>
-            {/* fixed width so the sliding marker doesn't resize when counts arrive */}
-            <span className="num relative inline-block min-w-[2ch] text-right text-[12px] text-muted">
-              {counts ? Math.min(counts[x.key].length, MAX) : "–"}
-            </span>
           </button>
         );
       })}

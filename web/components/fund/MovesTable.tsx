@@ -2,10 +2,12 @@
 // Section 4: what changed since the previous filing. Tabs by move type, sortable columns,
 // table on desktop and stacked cards on phones, the ten largest first with "show all".
 import { useState } from "react";
-import { count, pct, quarterLabel, signedMoney, signedPct } from "@/lib/format";
+import { count, quarterLabel, signedPct } from "@/lib/format";
 import type { FundQuarterDetail, Move } from "@/lib/types";
 import { ChangeChip, EmptyState, InlineBar, SectionHeading, Skeleton, TickerLink, cx } from "../ui";
-import { splitText } from "./util";
+import { moneyFixed, pctFixed, splitText } from "./util";
+
+const signedMoney = (v: number) => (v > 0 ? `+${moneyFixed(v)}` : moneyFixed(v));
 
 type Tab = "NEW" | "ADD" | "TRIM" | "EXIT";
 type SortKey = "stock" | "dsh" | "pct" | "vd" | "wa";
@@ -140,8 +142,9 @@ export function MovesTable({ detail, q, prevQ, stale = false }: { detail: FundQu
                       return (
                         <th key={c.key} scope="col" aria-sort={active ? (sort!.dir === 1 ? "ascending" : "descending") : "none"}
                           className={cx("px-4 py-3 font-medium first:pl-5 last:pr-5", c.align === "right" ? "text-right" : "text-left")}>
+                          {/* the sort arrow sits on the outer side of the label, so right-aligned headers line up with their numbers */}
                           <button type="button" onClick={() => onSort(c.key)}
-                            className={cx("inline-flex items-center gap-1 text-[12px] uppercase tracking-[0.06em] hover:text-text", active ? "text-text" : "text-muted")}>
+                            className={cx("inline-flex items-center gap-1 text-[12px] uppercase tracking-[0.06em] hover:text-text", c.align === "right" && "flex-row-reverse", active ? "text-text" : "text-muted")}>
                             {c.label}
                             <span aria-hidden className={cx("text-[9px]", !active && "opacity-0")}>{active && sort!.dir === 1 ? "▲" : "▼"}</span>
                           </button>
@@ -169,8 +172,8 @@ export function MovesTable({ detail, q, prevQ, stale = false }: { detail: FundQu
                         </div>
                       </td>
                       <td className="px-4 py-3 pr-5 text-right">
-                        <div className="num text-text">{pct(m.wa, 2)}</div>
-                        <div className="num text-[11px] text-muted">{m.wb > 0 ? <>was {pct(m.wb, 2)}</> : "new position"}</div>
+                        <div className="num text-text">{m.wa > 0 ? pctFixed(m.wa, 2) : "—"}</div>
+                        <div className="text-[11px] text-muted">{m.wb > 0 ? <>{m.wa > 0 ? "was" : "sold, was"} <span className="num">{pctFixed(m.wb, 2)}</span></> : "new position"}</div>
                       </td>
                     </tr>
                   ))}
@@ -189,7 +192,7 @@ export function MovesTable({ detail, q, prevQ, stale = false }: { detail: FundQu
                     <dl className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
                       <div><dt className="text-muted">Shares</dt><dd className="num text-text">{m.dsh > 0 ? "+" : ""}{count(m.dsh)}</dd></div>
                       <div><dt className="text-muted">Change</dt><dd className="num text-text">{pctText(m, tab)}</dd></div>
-                      <div className="text-right"><dt className="text-muted">Weight</dt><dd className="num text-text">{pct(m.wb, 1)} → {pct(m.wa, 1)}</dd></div>
+                      <div className="text-right"><dt className="text-muted">Weight</dt><dd className="num text-text">{m.wb > 0 && <>{pctFixed(m.wb, 2)} → </>}{m.wa > 0 ? pctFixed(m.wa, 2) : "sold"}</dd></div>
                     </dl>
                     {m.split && <div className="mt-2 text-[11px] text-muted">Split-adjusted: {splitText(m.split)}</div>}
                   </li>
@@ -205,7 +208,7 @@ export function MovesTable({ detail, q, prevQ, stale = false }: { detail: FundQu
                   </span>
                   {rows.length > PREVIEW && (
                     <button type="button" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}
-                      className="press rounded-full border border-border px-3 py-1.5 font-medium text-text hover:border-border-strong">
+                      className="press inline-flex h-10 items-center rounded-full border border-border px-4 font-medium text-text hover:border-border-strong sm:h-8 sm:px-3">
                       {expanded ? "Show fewer" : `Show all ${list.length}`}
                     </button>
                   )}

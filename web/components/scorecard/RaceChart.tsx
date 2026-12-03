@@ -7,16 +7,21 @@ import { date } from "@/lib/format";
 import { useReducedMotion } from "@/lib/state";
 import EChart, { axisStyle, tipRow, tipTitle } from "../charts/EChart";
 import { Label } from "../ui";
-import { START_CASH, dollars, kDollars, niceRange, revealUntil, spreadLabels, yearTick, type Matchup } from "./util";
+import { useNarrow } from "./controls";
+import { START_CASH, dollars, kDollars, niceRange, revealUntil, shortName, spreadLabels, yearTick, type Matchup } from "./util";
 
-const GRID = { left: 52, right: 92, top: 16, bottom: 28 };
+// Wide screens label each line end with its fund's name; phones keep only the value and show a key above.
+const GRID_WIDE = { left: 52, right: 132, top: 16, bottom: 28 };
+const GRID_NARROW = { left: 44, right: 60, top: 16, bottom: 28 };
 const DURATION = 6000;
 const GAP = 32;
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
-const clip = (s: string) => (s.length > 13 ? s.slice(0, 12).trimEnd() + "…" : s);
-
-export default function RaceChart({ mu, names, run, onDone }: { mu: Matchup; names: [string, string]; run: number; onDone: () => void }) {
+export default function RaceChart({ mu, names, colors, run, onDone }: {
+  mu: Matchup; names: [string, string]; colors: [string, string]; run: number; onDone: () => void;
+}) {
   const reduced = useReducedMotion();
+  const narrow = useNarrow();
+  const GRID = narrow ? GRID_NARROW : GRID_WIDE;
   const inst = useRef<EChartsType | null>(null);
   const dateEl = useRef<HTMLDivElement>(null);
   const cursor = useRef<number>(Date.parse(mu.start));
@@ -40,10 +45,13 @@ export default function RaceChart({ mu, names, run, onDone }: { mu: Matchup; nam
     const s = scale(revealUntil(mu.spy, t));
     const h = (inst.current?.getHeight() ?? 320) - GRID.top - GRID.bottom;
     const [oa, ob, os] = spreadLabels([a[a.length - 1][1], b[b.length - 1][1], s[s.length - 1][1]], min, max, h, GAP);
+    // On the starting line all three ends sit on $10K at the left edge: their labels would pile up there, and the
+    // overlay already says where they start.
+    const show = run > 0;
     return [
-      { id: "spy", data: s, endLabel: { offset: [0, os] } },
-      { id: "b", data: b, endLabel: { offset: [0, ob] } },
-      { id: "a", data: a, endLabel: { offset: [0, oa] } },
+      { id: "spy", data: s, endLabel: { show, offset: [0, os] } },
+      { id: "b", data: b, endLabel: { show, offset: [0, ob] } },
+      { id: "a", data: a, endLabel: { show, offset: [0, oa] } },
     ];
   };
 
@@ -84,23 +92,39 @@ export default function RaceChart({ mu, names, run, onDone }: { mu: Matchup; nam
       <div className="mb-3 flex items-end justify-between gap-4">
         <div>
           <Label>Race date</Label>
-          <div ref={dateEl} aria-hidden className="num mt-1.5 h-[20px] text-[20px] font-medium leading-none tracking-[-0.02em] text-text sm:h-[24px] sm:text-[24px]" />
+          {/* sans tabular figures: the date ticks every frame, so widths must not jump, and Geist Mono's comma is a full cell */}
+          <div ref={dateEl} aria-hidden className="mt-1.5 h-[20px] text-[20px] font-semibold leading-none tracking-[-0.02em] text-text tabular-nums sm:h-[24px] sm:text-[24px]" />
         </div>
         <div className="text-right text-[12px] text-muted">
-          Finish line <span className="num text-text">{date(mu.end)}</span>
+          Finish line <span className="text-text tabular-nums">{date(mu.end)}</span>
         </div>
       </div>
+      {narrow && (
+        <ul aria-hidden className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
+          {[names[0], names[1]].map((n, i) => (
+            <li key={i} className="flex min-w-0 items-center gap-1.5">
+              <span className="h-[3px] w-3 shrink-0 rounded-full" style={{ background: colors[i] }} />
+              <span className="truncate">{n}</span>
+            </li>
+          ))}
+          <li className="flex items-center gap-1.5">
+            <span className="w-3 shrink-0 border-t-[1.5px] border-dashed border-muted" />
+            SPY
+          </li>
+        </ul>
+      )}
       <div className="relative">
         <EChart
           ariaLabel={`Race of $10,000 copying ${names[0]} and ${names[1]} versus SPY, ${date(mu.start)} to ${date(mu.end)}. Final: ${dollars(mu.final.a * START_CASH)}, ${dollars(mu.final.b * START_CASH)} and ${dollars(mu.final.spy * START_CASH)} for SPY.`}
           className="h-[300px] w-full sm:h-[380px]"
-          deps={[key, names[0], names[1]]}
+          deps={[key, names[0], names[1], narrow, colors[0], colors[1]]}
           onReady={(c) => (inst.current = c)}
           option={(c) => {
             const lbl = (title: string, color: string) => ({
               show: true,
               distance: 8,
-              formatter: (p: { value: [number, number] }) => `{n|${clip(title)}}\n{v|${kDollars(p.value[1])}}`,
+              formatter: (p: { value: [number, number] }) =>
+                narrow ? `{v|${kDollars(p.value[1])}}` : `{n|${shortName(title)}}\n{v|${kDollars(p.value[1])}}`,
               rich: {
                 n: { color: c.muted, fontSize: 11, lineHeight: 14 },
                 v: { color, fontSize: 12, lineHeight: 15, fontWeight: 600, fontFamily: "var(--font-geist-mono), ui-monospace" },
@@ -117,8 +141,8 @@ export default function RaceChart({ mu, names, run, onDone }: { mu: Matchup; nam
                   if (!ps.length) return "";
                   const v = (id: string) => ps.find((p) => p.seriesId === id)?.value[1];
                   const rows: [string, string, number | undefined][] = [
-                    [c.series[0], names[0], v("a")],
-                    [c.series[1], names[1], v("b")],
+                    [colors[0], names[0], v("a")],
+                    [colors[1], names[1], v("b")],
                     [c.muted, "SPY", v("spy")],
                   ];
                   return tipTitle(date(new Date(ps[0].value[0]).toISOString())) +
@@ -142,12 +166,12 @@ export default function RaceChart({ mu, names, run, onDone }: { mu: Matchup; nam
                   markLine: { silent: true, symbol: "none", label: { show: false }, lineStyle: { color: c.border, type: "solid", width: 1 }, data: [{ yAxis: START_CASH }] },
                 },
                 {
-                  ...b, name: names[1], type: "line", symbol: "none", color: c.series[1], emphasis: { disabled: true },
-                  lineStyle: { width: 2, color: c.series[1] }, endLabel: { ...lbl(names[1], c.series[1]), ...b.endLabel },
+                  ...b, name: names[1], type: "line", symbol: "none", color: colors[1], emphasis: { disabled: true },
+                  lineStyle: { width: 2, color: colors[1] }, endLabel: { ...lbl(names[1], colors[1]), ...b.endLabel },
                 },
                 {
-                  ...a, name: names[0], type: "line", symbol: "none", color: c.series[0], emphasis: { disabled: true },
-                  lineStyle: { width: 2, color: c.series[0] }, endLabel: { ...lbl(names[0], c.series[0]), ...a.endLabel },
+                  ...a, name: names[0], type: "line", symbol: "none", color: colors[0], emphasis: { disabled: true },
+                  lineStyle: { width: 2, color: colors[0] }, endLabel: { ...lbl(names[0], colors[0]), ...a.endLabel },
                 },
               ],
             };
@@ -156,7 +180,7 @@ export default function RaceChart({ mu, names, run, onDone }: { mu: Matchup; nam
         {run === 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
             <p className="max-w-[300px] rounded-[10px] bg-surface/90 px-4 py-3 text-[13px] leading-relaxed text-muted">
-              Both copies start with <span className="num text-text">$10,000</span> on {date(mu.start)}. Press Start race.
+              Both copies start with <span className="text-text">$10,000</span> on {date(mu.start)}. Press Start race.
             </p>
           </div>
         )}

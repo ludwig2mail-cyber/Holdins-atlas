@@ -6,7 +6,9 @@ import { useMemo, useRef } from "react";
 import { pct, quarterLabel } from "@/lib/format";
 import { useTheme } from "@/lib/state";
 import type { Fund } from "@/lib/types";
+import { cx } from "../ui";
 import EChart, { axisStyle, readColors, tipRow, tipTitle, type ChartColors } from "../charts/EChart";
+import { historyZoom, pctFixed } from "./util";
 
 type History = Fund["history"];
 const OTHER = "Everything else";
@@ -25,7 +27,9 @@ export default function HistoryChart({ history, markQ, name }: { history: Histor
   const qs = rows.map((r) => r.q);
   const markRow = rows.find((r) => r.q === markQ) ?? rows[rows.length - 1];
   const legendColors = bandColors(colors, keys.length);
-  const dataKey = `${keys.join()}|${qs.length}`;
+  // Diversified funds: zoom the axis to the top 10 and leave "everything else" off the stack.
+  const zoom = historyZoom(rows);
+  const dataKey = `${keys.join()}|${qs[0]}|${qs.length}|${zoom}`;
 
   const hl = (type: "highlight" | "downplay", id: string) => chart.current?.dispatchAction({ type, seriesId: id });
 
@@ -54,6 +58,14 @@ export default function HistoryChart({ history, markQ, name }: { history: Histor
             blur: { areaStyle: { opacity: 0.35 } },
             ...extra,
           });
+          const markLine = {
+            silent: true,
+            symbol: "none",
+            animation: false,
+            label: { show: false },
+            lineStyle: { color: c.text, type: "dashed", width: 1, opacity: 0.6 },
+            data: [{ xAxis: markQ }],
+          };
           return {
             grid: { left: 44, right: 8, top: 12, bottom: 28 },
             tooltip: {
@@ -62,11 +74,11 @@ export default function HistoryChart({ history, markQ, name }: { history: Histor
               formatter: (ps: { seriesName: string; value: number; color: string; axisValue: string }[]) => {
                 if (!ps.length) return "";
                 const items = ps.filter((p) => p.value > 0 && p.seriesName !== OTHER).sort((a, b) => b.value - a.value);
-                const other = ps.find((p) => p.seriesName === OTHER);
+                const other = rows.find((r) => r.q === ps[0].axisValue)?.other;
                 return (
                   tipTitle(quarterLabel(ps[0].axisValue)) +
-                  items.map((p) => tipRow(p.color, p.seriesName, pct(p.value))).join("") +
-                  (other ? tipRow(c.surface3, OTHER, pct(other.value)) : "")
+                  items.map((p) => tipRow(p.color, p.seriesName, pctFixed(p.value))).join("") +
+                  (other != null ? tipRow(c.surface3, OTHER, pctFixed(other)) : "")
                 );
               },
             },
@@ -85,23 +97,15 @@ export default function HistoryChart({ history, markQ, name }: { history: Histor
             yAxis: {
               type: "value",
               min: 0,
-              max: 1,
-              interval: 0.25,
+              max: zoom ?? 1,
+              interval: (zoom ?? 1) / 4,
               ...axisStyle(c),
-              axisLabel: { ...axisStyle(c).axisLabel, formatter: (v: number) => pct(v, 0) },
+              axisLabel: { ...axisStyle(c).axisLabel, formatter: (v: number) => pct(v, 1) },
             },
             series: [
-              ...keys.map((k, i) => band(k, labels[i], bc[i], rows.map((r) => r.w[i]))),
-              band("__other", OTHER, c.surface3, rows.map((r) => r.other), {
-                markLine: {
-                  silent: true,
-                  symbol: "none",
-                  animation: false,
-                  label: { show: false },
-                  lineStyle: { color: c.text, type: "dashed", width: 1, opacity: 0.6 },
-                  data: [{ xAxis: markQ }],
-                },
-              }),
+              // The dashed marker rides on the top band that is drawn; series ids stay stable so options merge cleanly.
+              ...keys.map((k, i) => band(k, labels[i], bc[i], rows.map((r) => r.w[i]), i === keys.length - 1 ? { markLine: zoom ? markLine : { data: [] } } : {})),
+              band("__other", OTHER, c.surface3, zoom ? [] : rows.map((r) => r.other), { markLine: zoom ? { data: [] } : markLine }),
             ],
           };
         }}
@@ -111,13 +115,13 @@ export default function HistoryChart({ history, markQ, name }: { history: Histor
           <li key={k} className="flex min-w-0 items-center gap-2" onMouseEnter={() => hl("highlight", k)} onMouseLeave={() => hl("downplay", k)}>
             <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: legendColors[i] }} />
             <span className="num truncate text-text" title={labels[i]}>{labels[i]}</span>
-            <span className="num ml-auto text-muted">{pct(markRow.w[i])}</span>
+            <span className="num ml-auto text-muted">{pctFixed(markRow.w[i])}</span>
           </li>
         ))}
-        <li className="flex min-w-0 items-center gap-2" onMouseEnter={() => hl("highlight", "__other")} onMouseLeave={() => hl("downplay", "__other")}>
-          <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-border-strong bg-surface-3" />
-          <span className="truncate text-muted">{OTHER}</span>
-          <span className="num ml-auto text-muted">{pct(markRow.other)}</span>
+        <li className={cx("flex min-w-0 items-center gap-2", keys.length % 2 === 0 && "col-span-2 sm:col-span-1")} onMouseEnter={() => hl("highlight", "__other")} onMouseLeave={() => hl("downplay", "__other")}>
+          <span aria-hidden className={cx("h-2.5 w-2.5 shrink-0 rounded-[3px] border border-border-strong", zoom ? "border-dashed" : "bg-surface-3")} />
+          <span className="truncate text-muted" title={zoom ? "Not drawn: the axis is zoomed to the top 10" : undefined}>{OTHER}</span>
+          <span className="num ml-auto text-muted">{pctFixed(markRow.other)}</span>
         </li>
       </ul>
     </div>

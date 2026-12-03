@@ -8,6 +8,16 @@ import type { ChangeType, Tile } from "@/lib/types";
 
 const GLYPH: Partial<Record<ChangeType, string>> = { NEW: "✦ ", ADD: "▲ ", TRIM: "▼ " };
 
+// Label sizes by share of the map: the biggest tiles get a bigger ticker so the map reads at a glance.
+// [rich style suffix, ticker px, ticker line height, weight px, weight line height]
+const SIZES = [["l", 18, 24, 13, 18], ["m", 15, 20, 12, 16], ["s", 13, 18, 11, 16]] as const;
+const MONO_EM = 0.6; // Geist Mono advance width
+const PAD_X = 10, PAD_Y = 8;
+
+function sizeFor(share: number) {
+  return share >= 0.12 ? SIZES[0] : share >= 0.05 ? SIZES[1] : SIZES[2];
+}
+
 function tileColor(c: ChartColors, t: ChangeType | null) {
   if (t === "NEW") return c.accent;
   if (t === "ADD") return c.buy;
@@ -26,7 +36,8 @@ export function TreemapLegend({ className }: { className?: string }) {
     <ul className={`flex flex-wrap gap-x-4 gap-y-2 text-[12px] text-muted ${className ?? ""}`} aria-label="Tile colours">
       {items.map(([c, g, l]) => (
         <li key={l} className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: c }} aria-hidden />
+          {/* the unchanged fill is a surface tone, so its swatch gets a hairline or it vanishes on the page */}
+          <span className={`inline-block h-2.5 w-2.5 rounded-[3px] ${g ? "" : "ring-1 ring-inset ring-border-strong"}`} style={{ background: c }} aria-hidden />
           {g && <span aria-hidden className="text-[9px]">{g}</span>}
           {l}
         </li>
@@ -59,6 +70,7 @@ export default function Treemap({ tiles, height = 380, ariaLabel, linkStocks = t
       } : undefined}
       option={(c) => {
         const n = tiles.length;
+        const total = tiles.reduce((a, t) => a + t.w, 0) || 1;
         return {
           tooltip: {
             formatter: (p: { data: { name: string; full: string; value: number; usd?: number; change?: ChangeType | null } }) => {
@@ -85,17 +97,29 @@ export default function Treemap({ tiles, height = 380, ariaLabel, linkStocks = t
             label: {
               show: true,
               position: "insideTopLeft",
-              padding: [8, 10],
+              padding: [PAD_Y, PAD_X],
               overflow: "truncate",
-              formatter: (p: { data: { name: string; value: number; change?: ChangeType | null } }) =>
-                `{t|${anonymous ? "" : GLYPH[p.data.change ?? "HOLD"] ?? ""}${p.data.name}}\n{w|${pct(p.data.value)}}`,
-              rich: {
-                t: { fontSize: 13, fontWeight: 600, color: c.text, fontFamily: "var(--font-geist-mono)", lineHeight: 18 },
-                w: { fontSize: 11, color: c.text, opacity: 0.75, fontFamily: "var(--font-geist-mono)", lineHeight: 16 },
-              },
+              formatter: (p: { data: { name: string; value: number; change?: ChangeType | null; size: string } }) =>
+                `{t${p.data.size}|${anonymous ? "" : GLYPH[p.data.change ?? "HOLD"] ?? ""}${p.data.name}}\n{w${p.data.size}|${(p.data.value * 100).toFixed(1)}%}`,
+              rich: Object.fromEntries(SIZES.flatMap(([k, tf, tl, wf, wl]) => [
+                [`t${k}`, { fontSize: tf, fontWeight: 600, color: c.text, fontFamily: "var(--font-geist-mono)", lineHeight: tl }],
+                [`w${k}`, { fontSize: wf, color: c.text, opacity: 0.75, fontFamily: "var(--font-geist-mono)", lineHeight: wl }],
+              ])),
             },
-            labelLayout: (p: { rect: { width: number; height: number } }) =>
-              p.rect.width < 44 || p.rect.height < 36 ? { fontSize: 0 } : {},
+            // Hide a label rather than show a stub ("▲ U", "0."): a ticker must fit whole, a long issuer name needs its
+            // first few characters, and the weight must fit too. (Rich text ignores fontSize, so a hidden label is
+            // parked off-canvas.)
+            labelLayout: (p: { rect: { width: number; height: number }; text: string }) => {
+              const m = /^\{t(\w)\|([\s\S]*)\}\n\{w\w\|([\s\S]*)\}$/.exec(p.text ?? "");
+              if (!m) return {};
+              const [, tf, tl, wf, wl] = SIZES.find((x) => x[0] === m[1]) ?? SIZES[2];
+              const title = m[2], weight = m[3];
+              const room = p.rect.width - 2 * PAD_X;
+              // change glyphs (✦ ▲ ▼) come from a fallback font and run wider than a mono cell, hence the extra 0.6 cell
+              const glyph = /^[✦▲▼]/.test(title) ? 0.6 : 0;
+              const need = Math.max((Math.min(title.length, title.length <= 9 ? 9 : 7) + glyph) * tf * MONO_EM, weight.length * wf * MONO_EM) + 4;
+              return room < need || p.rect.height < tl + wl + 2 * PAD_Y ? { x: -9999, y: -9999 } : {};
+            },
             upperLabel: { show: false },
             data: tiles.map((t) => {
               const ch = anonymous ? null : (t.c ?? null);
@@ -108,9 +132,10 @@ export default function Treemap({ tiles, height = 380, ariaLabel, linkStocks = t
                 value: t.w,
                 usd: "v" in t ? t.v : undefined,
                 change: ch,
+                size: sizeFor(t.w / total)[0],
                 slug: "s" in t ? t.s : undefined,
-                itemStyle: { color: fill, opacity: isNeutral ? 1 : 0.92 },
-                label: isNeutral ? undefined : { rich: { t: { color: "#fff" }, w: { color: "#fff" } } },
+                itemStyle: { color: fill },
+                label: isNeutral ? undefined : { rich: Object.fromEntries(SIZES.flatMap(([k]) => [[`t${k}`, { color: c.onAccent }], [`w${k}`, { color: c.onAccent, opacity: 0.8 }]])) },
               };
             }),
           }],

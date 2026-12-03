@@ -2,8 +2,9 @@
 // Section 1: how much the picked funds overlap. Two funds: an area-true Venn diagram.
 // Three funds: a pairwise overlap matrix.
 import { motion } from "motion/react";
-import { count, money, pct } from "@/lib/format";
+import { count, money } from "@/lib/format";
 import { useReducedMotion } from "@/lib/state";
+import { shortName } from "../scorecard/util";
 import { Card, Label, cx } from "../ui";
 import { type Comparison, vennLayout } from "./compute";
 import { SERIES_VARS, Swatch } from "./palette";
@@ -71,16 +72,17 @@ function TwoFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
           )}
         </svg>
         <figcaption className="mt-6 grid grid-cols-3 gap-3 text-center">
-          <VennKey label={<>Only <span className="sr-only">in </span>{a.name}</>} value={onlyA} i={0} />
+          {/* "Only Tiger Global", not "Only Tiger Global Management": a third of a phone screen fits two lines */}
+          <VennKey label={<>Only <span className="sr-only">in </span>{shortName(a.name, 40)}</>} title={a.name} value={onlyA} i={0} />
           <VennKey label="Held by both" value={p.shared} shared />
-          <VennKey label={<>Only <span className="sr-only">in </span>{b.name}</>} value={onlyB} i={1} />
+          <VennKey label={<>Only <span className="sr-only">in </span>{shortName(b.name, 40)}</>} title={b.name} value={onlyB} i={1} />
         </figcaption>
       </figure>
 
       <div className="flex min-w-0 flex-col justify-center gap-8 lg:border-l lg:border-border lg:pl-12">
         <div>
           <Label>Portfolio overlap</Label>
-          <div className="num mt-2 text-[44px] font-medium leading-none tracking-[-0.03em] text-text">{pct(p.overlap)}</div>
+          <div className="num mt-2 text-[44px] font-medium leading-none tracking-[-0.03em] text-text">{overlapPct(p.overlap, p.shared)}</div>
           <p className="mt-3 text-[13px] leading-relaxed text-muted">
             The part of the two portfolios that is identical: for each shared stock, the smaller of the two weights, added up.
           </p>
@@ -92,7 +94,7 @@ function TwoFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
                 <Swatch i={i} />
                 <Label className="truncate">{sides[i].initials}</Label>
               </div>
-              <div className="num mt-2 text-[24px] font-medium leading-none text-text">{pct(i === 0 ? p.wa : p.wb)}</div>
+              <div className="num mt-2 text-[24px] font-medium leading-none text-text">{overlapPct(i === 0 ? p.wa : p.wb, p.shared)}</div>
               <div className="mt-2 text-[12px] text-muted">
                 <span className="num text-text">{money(i === 0 ? p.va : p.vb)}</span> of {sides[i].name}&apos;s portfolio is in the shared stocks
               </div>
@@ -104,16 +106,22 @@ function TwoFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
   );
 }
 
-function VennKey({ label, value, i, shared }: { label: React.ReactNode; value: number; i?: number; shared?: boolean }) {
+function VennKey({ label, title, value, i, shared }: { label: React.ReactNode; title?: string; value: number; i?: number; shared?: boolean }) {
   return (
     <div className="min-w-0">
       <div className="num text-[24px] font-medium leading-none text-text">{count(value)}</div>
       <div className="mt-2 flex items-start justify-center gap-1.5 text-[12px] leading-snug text-muted">
         {i != null ? <Swatch i={i} className="mt-[3px]" /> : shared ? <SharedGlyph /> : null}
-        <span className="line-clamp-2 min-w-0">{label}</span>
+        <span className="line-clamp-2 min-w-0" title={title}>{label}</span>
       </div>
     </div>
   );
+}
+
+/** One fixed decimal; a real but tiny overlap reads "<0.1%", never "0%" next to "1 shared". */
+function overlapPct(v: number, shared: number): string {
+  if (shared > 0 && v < 0.0005) return "<0.1%";
+  return `${(v * 100).toFixed(1)}%`;
 }
 
 function SharedGlyph() {
@@ -137,7 +145,7 @@ function ThreeFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
           <caption className="sr-only">Pairwise overlap between the three funds: positions held by both and portfolio overlap</caption>
           <thead>
             <tr>
-              <td className="w-[22%]" />
+              <td className="w-[56px]" />
               {sides.map((s, i) => (
                 <th key={s.slug} scope="col" className="pb-1 text-[12px] font-medium text-muted">
                   <span className="inline-flex items-center gap-1.5"><Swatch i={i} /><span className="num">{s.initials}</span></span>
@@ -164,14 +172,23 @@ function ThreeFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
                   }
                   const p = pairOf(r, c);
                   const t = p.overlap / maxOverlap;
+                  // no shared stock: an empty cell says so, instead of a "0%" that reads like a rounded figure
+                  if (p.shared === 0) {
+                    return (
+                      <td key={col.slug} className="rounded-[10px] border border-border bg-surface px-1 py-3">
+                        <div aria-hidden className="text-[17px] font-medium text-muted">—</div>
+                        <div className="text-[11px] text-muted"><span className="num">0</span> shared</div>
+                      </td>
+                    );
+                  }
                   return (
                     <td
                       key={col.slug}
                       className="rounded-[10px] border border-border px-1 py-3"
                       style={{ background: `color-mix(in srgb, var(--accent) ${Math.round(4 + t * 22)}%, var(--surface))` }}
                     >
-                      <div className="num text-[17px] font-medium text-text">{pct(p.overlap)}</div>
-                      <div className="num text-[11px] text-muted">{p.shared} shared</div>
+                      <div className="num text-[17px] font-medium text-text">{overlapPct(p.overlap, p.shared)}</div>
+                      <div className="text-[11px] text-muted"><span className="num">{p.shared}</span> shared</div>
                     </td>
                   );
                 })}
@@ -188,7 +205,8 @@ function ThreeFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
       <div className="flex min-w-0 flex-col justify-center gap-8 lg:border-l lg:border-border lg:pl-12">
         <div>
           <Label>Held by all three</Label>
-          <div className="num mt-2 text-[44px] font-medium leading-none tracking-[-0.03em] text-text">{count(cmp.all)}</div>
+          {/* a count, so the sans figures: Geist Mono's slashed zero reads as "Ø" at this size */}
+          <div className="mt-2 text-[44px] font-medium leading-none tracking-[-0.03em] text-text tabular-nums">{count(cmp.all)}</div>
           <p className="mt-3 text-[13px] leading-relaxed text-muted">
             {cmp.all === 0 ? "No single stock is in all three portfolios." : `Stock${cmp.all === 1 ? "" : "s"} in every one of the three portfolios.`}
           </p>
@@ -200,12 +218,13 @@ function ThreeFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
           <div>
             <Label>Closest pair</Label>
             <div className={cx("mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-medium text-text")}>
-              <Swatch i={best.a} />{sides[best.a].name}
+              {/* each swatch stays with its name when the pair wraps */}
+              <span className="inline-flex items-center gap-2"><Swatch i={best.a} />{sides[best.a].name}</span>
               <span className="text-muted">&amp;</span>
-              <Swatch i={best.b} />{sides[best.b].name}
+              <span className="inline-flex items-center gap-2"><Swatch i={best.b} />{sides[best.b].name}</span>
             </div>
             <div className="mt-2 text-[13px] text-muted">
-              <span className="num text-text">{pct(best.overlap)}</span> overlap · <span className="num text-text">{best.shared}</span> shared positions
+              <span className="num text-text">{overlapPct(best.overlap, best.shared)}</span> overlap · <span className="num text-text">{best.shared}</span> shared positions
             </div>
           </div>
         )}

@@ -3,7 +3,7 @@
 // Streaks persist in localStorage; the round order is seeded once per browser session.
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { animate, motion } from "motion/react";
 import { useData } from "@/lib/data";
 import { pct, quarterLabel, STYLE_LABEL } from "@/lib/format";
@@ -15,7 +15,7 @@ import { buildDeck, mix, pickOptions, type GameFund } from "./deck";
 
 const Treemap = dynamic(() => import("../charts/Treemap"), {
   ssr: false,
-  loading: () => <Skeleton className="h-[340px] w-full" />,
+  loading: () => <Skeleton className="h-[260px] w-full sm:h-[340px]" />,
 });
 
 const SESSION_KEY = "atlas.play.session";
@@ -52,12 +52,36 @@ function writeSession(s: Session) {
   }
 }
 
+/** Phones get a shorter map so the answers start near the first screen. */
+const NARROW = "(max-width: 639px)";
+function useNarrow() {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia(NARROW);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(NARROW).matches,
+    () => false,
+  );
+}
+
+function Mark({ ok, size = 12 }: { ok: boolean; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {ok ? <path d="M3.5 8.5l3 3 6-7" /> : <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />}
+    </svg>
+  );
+}
+
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 
 export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: Record<string, string> }) {
   const { data: allRounds, error: loadError } = useData<GameRound[]>("game.json");
   const reduced = useReducedMotion();
+  const narrow = useNarrow();
+  const mapHeight = narrow ? 260 : 340;
 
   const [session, setSession] = useState<Session | null>(null);
   const [stats, setStats] = useState<Stats>({ streak: 0, best: 0 });
@@ -69,6 +93,7 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const nextRef = useRef<HTMLButtonElement>(null);
   const questionRef = useRef<HTMLHeadingElement>(null);
+  const feedbackRef = useRef<HTMLDivElement>(null);
 
   // Browser-only state (sessionStorage seed, saved streaks) arrives after hydration.
   useEffect(() => {
@@ -164,10 +189,21 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
     return () => window.removeEventListener("keydown", onKey);
   }, [answered, current, answer, advance]);
 
+  // On a phone the verdict lands below the fold: bring it into view (no smooth scroll for keyboard or reduced motion).
+  useEffect(() => {
+    if (!answered) return;
+    const el = feedbackRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.bottom > window.innerHeight) el.scrollIntoView({ block: "nearest", behavior: viaKeyboard || reduced ? "auto" : "smooth" });
+  }, [answered, viaKeyboard, reduced]);
+
   const ready = current !== null;
   const top10 = current ? current.round.tiles.reduce((s, t) => s + t.w, 0) : 0;
   /** fewer than 10 tiles = the whole stock portfolio */
   const tileCount = current?.round.tiles.length ?? 10;
+  const whole = tileCount < 10;
+  const largest = current ? Math.max(...current.round.tiles.map((t) => t.w)) : 0;
 
   return (
     <div className="page-enter">
@@ -184,33 +220,32 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
           <div className="flex gap-8">
             <div>
               <Label>Streak</Label>
-              <span ref={streakRef} className="num mt-2 inline-block origin-left text-[28px] font-medium leading-none tracking-[-0.02em] text-text">
+              <span ref={streakRef} className="num mt-2 inline-block origin-left text-[22px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[28px]">
                 {stats.streak}
               </span>
             </div>
             <div>
               <Label>Best</Label>
-              <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-muted">{stats.best}</div>
+              <div className="num mt-2 text-[22px] font-medium leading-none tracking-[-0.02em] text-muted sm:text-[28px]">{stats.best}</div>
             </div>
           </div>
         }
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card as="section" aria-label="Mystery portfolio" className="flex min-w-0 flex-col p-5 sm:p-6">
+        <Card as="section" aria-label="Mystery portfolio" className="flex min-w-0 flex-col p-5 sm:p-6 lg:self-start">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div>
-              <Label>{tileCount < 10 ? `All ${tileCount} holdings` : "Top 10 holdings"}</Label>
+              <Label>{whole ? `All ${tileCount} holdings` : "Top 10 holdings"}</Label>
               <div className="num mt-2 text-[22px] font-medium leading-none tracking-[-0.02em] text-text">
                 {ready ? quarterLabel(current.round.q) : <Skeleton className="h-[22px] w-24" />}
               </div>
             </div>
             <div className="text-right">
-              <Label>
-                <Term term="top-10 weight">Top-10 weight</Term>
-              </Label>
+              {/* A whole portfolio is trivially 100% of itself, so show its largest bet instead. */}
+              <Label>{whole ? "Largest position" : <Term term="top-10 weight">Top-10 weight</Term>}</Label>
               <div className="num mt-2 text-[22px] font-medium leading-none tracking-[-0.02em] text-text">
-                {ready ? pct(top10, 0) : <Skeleton className="ml-auto h-[22px] w-14" />}
+                {ready ? `${((whole ? largest : top10) * 100).toFixed(1)}%` : <Skeleton className="ml-auto h-[22px] w-14" />}
               </div>
             </div>
           </div>
@@ -219,7 +254,7 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
               tiles={current.round.tiles}
               anonymous
               linkStocks={false}
-              height={340}
+              height={mapHeight}
               ariaLabel={`Mystery top-10 portfolio for ${quarterLabel(current.round.q)}: ${current.round.tiles
                 .map((t) => `${t.t ?? t.n} ${pct(t.w)}`)
                 .join(", ")}`}
@@ -227,7 +262,23 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
           ) : loadError && !allRounds ? (
             <EmptyState title="The portfolios didn't load">Check your connection and reload the page to play.</EmptyState>
           ) : (
-            <Skeleton className="h-[340px] w-full" />
+            <Skeleton className="h-[260px] w-full sm:h-[340px]" />
+          )}
+          {ready && (
+            // On a phone the small tiles have no room for a label, so the clues are also listed as a ranked key.
+            <ol aria-hidden className="num mt-4 grid grid-cols-2 gap-x-6 gap-y-1 text-[12px] leading-5 sm:hidden">
+              {[...current.round.tiles]
+                .sort((a, b) => b.w - a.w)
+                .map((t, i) => (
+                  <li key={`${t.t ?? t.n}-${i}`} className="flex min-w-0 items-baseline gap-2">
+                    <span className="w-4 shrink-0 text-right text-faint">{i + 1}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium text-text" title={t.n}>
+                      {t.t ?? t.n}
+                    </span>
+                    <span className="shrink-0 text-muted">{(t.w * 100).toFixed(1)}%</span>
+                  </li>
+                ))}
+            </ol>
           )}
           <div className="mt-5">
             {ready && (
@@ -269,7 +320,7 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
                         state === "idle" && "press border-border bg-surface hover:border-border-strong hover:bg-surface-2",
                         state === "right" && "border-buy/40 bg-buy-soft",
                         state === "wrong" && "border-sell/40 bg-sell-soft",
-                        state === "dim" && "border-border bg-surface opacity-50",
+                        state === "dim" && "border-border bg-surface opacity-60",
                         answered && "cursor-default",
                       )}
                     >
@@ -280,14 +331,22 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
                           state === "right" ? "border-buy/40 text-buy" : state === "wrong" ? "border-sell/40 text-sell" : "border-border text-muted",
                         )}
                       >
-                        {state === "right" ? "✓" : state === "wrong" ? "✕" : i + 1}
+                        {state === "right" ? <Mark ok /> : state === "wrong" ? <Mark ok={false} /> : i + 1}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[14px] font-medium text-text">{f.name}</span>
                         <span className="block truncate text-[12px] text-muted">{f.manager}</span>
                       </span>
-                      {state === "right" && <span className="text-[12px] font-semibold text-buy sm:hidden">✓</span>}
-                      {state === "wrong" && <span className="text-[12px] font-semibold text-sell sm:hidden">✕</span>}
+                      {state === "right" && (
+                        <span className="text-buy sm:hidden">
+                          <Mark ok size={14} />
+                        </span>
+                      )}
+                      {state === "wrong" && (
+                        <span className="text-sell sm:hidden">
+                          <Mark ok={false} size={14} />
+                        </span>
+                      )}
                       {state === "right" && <span className="sr-only">Correct answer</span>}
                       {state === "wrong" && <span className="sr-only">Your pick, incorrect</span>}
                       <StyleTag style={f.style} className="shrink-0" />
@@ -296,7 +355,7 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
                 })}
           </div>
 
-          <div aria-live="polite" className="mt-5 min-h-[148px]">
+          <div ref={feedbackRef} aria-live="polite" className="mt-6 scroll-mb-6 lg:min-h-[164px]">
             {answered && current && (
               <motion.div
                 key={session?.pos}
@@ -304,11 +363,13 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
               >
-                <p className={cx("text-[15px] font-semibold", correct ? "text-buy" : "text-sell")}>
-                  {correct ? "✓ Correct." : "✕ Not quite."}{" "}
-                  <span className="font-medium text-text">
-                    {correct ? "It's" : "It was"} {current.answer.name}, {quarterLabel(current.round.q)}.
-                  </span>
+                <p className={cx("inline-flex items-center gap-1.5 text-[13px] font-semibold", correct ? "text-buy" : "text-sell")}>
+                  <Mark ok={correct} />
+                  {correct ? "Correct" : "Not quite"}
+                </p>
+                <p className="mt-2 text-[17px] font-semibold leading-snug tracking-[-0.01em] text-text">
+                  {correct ? "It's" : "It was"} {current.answer.name}
+                  <span className="font-normal text-muted">, {quarterLabel(current.round.q)}</span>
                 </p>
                 <p className="mt-2 text-[13px] leading-relaxed text-muted">
                   <span className="font-medium text-text">{STYLE_LABEL[current.answer.style]}</span> · {current.answer.manager}.{" "}
@@ -328,7 +389,7 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
                   </button>
                   <Link
                     href={`/fund/${current.answer.slug}/`}
-                    className="text-[13px] font-medium text-muted hover:text-text hover:underline hover:underline-offset-4"
+                    className="inline-flex h-10 items-center px-1 text-[13px] font-medium text-muted hover:text-text hover:underline hover:underline-offset-4"
                   >
                     See their portfolio →
                   </Link>

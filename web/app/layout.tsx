@@ -37,21 +37,32 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             {children}
           </main>
           <footer className="border-t border-border">
-            <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-10 text-[12px] text-muted sm:flex-row sm:items-start sm:justify-between sm:px-6">
-              <div className="max-w-md space-y-2">
-                <div className="font-medium text-text">Holdings Atlas</div>
+            <div className="mx-auto grid max-w-[1200px] gap-8 px-4 py-10 text-[12px] leading-relaxed text-muted sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-12 sm:px-6 sm:py-12">
+              <div className="max-w-md">
+                <div className="mb-2 text-[13px] font-semibold text-text">Holdings Atlas</div>
                 <p>
                   Built from public SEC Form 13F filings. 13F data is delayed up to 45 days after each quarter and shows long US
                   positions only. Historical and hypothetical figures are not investment advice.
                 </p>
               </div>
-              <div className="space-y-1 sm:text-right">
-                <div>Latest quarter: <span className="num text-text">{quarterLabel(meta.latestQuarter)}</span></div>
-                <div>Data updated: <span className="num text-text">{date(meta.generatedAt)}</span></div>
-                <div className="flex gap-4 pt-2 sm:justify-end">
-                  <Link href="/about/" className="hover:text-text">About the data</Link>
-                  <Link href="/watchlist/" className="hover:text-text">Watchlist</Link>
-                </div>
+              <div className="flex flex-col gap-4 sm:items-end">
+                <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1 sm:text-right">
+                  <dt>Latest quarter</dt>
+                  <dd className="tabular-nums text-text">{quarterLabel(meta.latestQuarter)}</dd>
+                  <dt>Newest filing</dt>
+                  <dd className="tabular-nums text-text">{date(meta.latestFilingDate)}</dd>
+                  <dt>Data updated</dt>
+                  <dd className="tabular-nums text-text">{date(meta.generatedAt)}</dd>
+                </dl>
+                <nav aria-label="Footer" className="-mx-2 flex flex-wrap">
+                  {[
+                    ["/about/", "About the data"],
+                    ["/watchlist/", "Watchlist"],
+                    ["/play/", "Guess the fund"],
+                  ].map(([href, label]) => (
+                    <Link key={href} href={href} className="inline-flex h-10 items-center rounded-md px-2 hover:text-text sm:h-8">{label}</Link>
+                  ))}
+                </nav>
               </div>
             </div>
           </footer>

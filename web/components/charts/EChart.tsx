@@ -4,17 +4,22 @@
 import * as echarts from "echarts/core";
 import { BarChart, GaugeChart, GraphChart, LineChart, ScatterChart, TreemapChart } from "echarts/charts";
 import { GridComponent, MarkLineComponent, MarkPointComponent, TooltipComponent } from "echarts/components";
+import { LabelLayout, LegacyGridContainLabel } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
 import type { EChartsCoreOption, EChartsType } from "echarts/core";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useReducedMotion, useTheme } from "@/lib/state";
 
+// LabelLayout powers `labelLayout` (treemap label fitting, bubble-label hideOverlap); without it ECharts 6 ignores the
+// option silently. LegacyGridContainLabel keeps `grid.containLabel` working as the charts expect.
 echarts.use([BarChart, GaugeChart, GraphChart, LineChart, ScatterChart, TreemapChart, GridComponent, TooltipComponent,
-  MarkLineComponent, MarkPointComponent, CanvasRenderer]);
+  MarkLineComponent, MarkPointComponent, LabelLayout, LegacyGridContainLabel, CanvasRenderer]);
 
 export interface ChartColors {
   text: string; muted: string; faint: string; border: string; surface: string; surface2: string; surface3: string;
   bg: string; accent: string; buy: string; sell: string; hold: string;
+  /** text on an accent/buy/sell fill: near-black in dark (white fails AA on the bright fills), white in light */
+  onAccent: string;
   /** validated categorical slots for 2–3 entity comparisons (accent, orange, aqua) */
   series: string[];
   /** single-hue sequential ramp (accent family), darkest = largest */
@@ -28,7 +33,7 @@ export function readColors(theme: string): ChartColors {
   return {
     text: v("--text"), muted: v("--muted"), faint: v("--faint"), border: v("--border-strong"), bg: v("--bg"),
     surface: v("--surface"), surface2: v("--surface-2"), surface3: v("--surface-3"),
-    accent: v("--accent"), buy: v("--buy"), sell: v("--sell"), hold: v("--hold"),
+    accent: v("--accent"), buy: v("--buy"), sell: v("--sell"), hold: v("--hold"), onAccent: v("--on-accent") || (dark ? "#0b0d10" : "#ffffff"),
     series: dark ? ["#4d8dff", "#e76624", "#00a888"] : ["#2563eb", "#f47230", "#00b894"],
     ramp: dark
       ? ["#0f4a96", "#1757ac", "#1b64be", "#2370cd", "#257de0", "#338ced", "#519ced", "#6aabf1", "#84b9f3", "#9dc8f7"]
@@ -81,6 +86,30 @@ export function tipTitle(s: string): string {
   return `<div style="font-weight:600;margin-bottom:4px">${s}</div>`;
 }
 
+/**
+ * Canvas text cannot read CSS custom properties: a font like "600 13px var(--font-geist-mono)" is rejected and the
+ * canvas silently keeps its default font and size. Swap every `var(--x)` inside a fontFamily for its computed value.
+ */
+function resolveFonts<T>(node: T, vars: Map<string, string>): T {
+  if (Array.isArray(node)) {
+    if (typeof node[0] === "number") return node; // numeric data
+    return node.map((x) => resolveFonts(x, vars)) as T;
+  }
+  if (!node || typeof node !== "object" || Object.getPrototypeOf(node) !== Object.prototype) return node;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (k === "fontFamily" && typeof v === "string" && v.includes("var(")) {
+      out[k] = v.replace(/var\((--[\w-]+)\)/g, (m, name: string) => {
+        if (!vars.has(name)) vars.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim());
+        return vars.get(name) || "";
+      }).replace(/^[\s,]+/, "");
+    } else {
+      out[k] = resolveFonts(v, vars);
+    }
+  }
+  return out as T;
+}
+
 interface Props {
   option: (c: ChartColors) => EChartsCoreOption;
   /** re-run option() when these change; the chart morphs instead of re-mounting */
@@ -124,7 +153,7 @@ export default function EChart({ option, deps, className, style, ariaLabel, onEv
     const inst = chart.current;
     if (!inst) return;
     const c = readColors(theme);
-    inst.setOption({ ...baseOption(c, reduced), ...optRef.current(c) }, { notMerge: !!notMerge, lazyUpdate: false });
+    inst.setOption(resolveFonts({ ...baseOption(c, reduced), ...optRef.current(c) }, new Map()), { notMerge: !!notMerge, lazyUpdate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme, reduced, notMerge, ...deps]);
 
@@ -133,7 +162,10 @@ export default function EChart({ option, deps, className, style, ariaLabel, onEv
     if (!inst || !onEvents) return;
     const names = Object.keys(onEvents);
     names.forEach((n) => inst.on(n, (p: unknown) => evRef.current?.[n]?.(p)));
-    return () => names.forEach((n) => inst.off(n));
+    // the init effect's cleanup may already have disposed the instance (it runs first)
+    return () => {
+      if (!inst.isDisposed()) names.forEach((n) => inst.off(n));
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onEvents ? Object.keys(onEvents).join() : ""]);
 

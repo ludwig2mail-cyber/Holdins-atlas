@@ -35,9 +35,9 @@ const TOC: [string, string][] = [
 /** Funds that changed filing entity: when the current CIK took over, read from the exported history. */
 function successors() {
   const names: Record<string, string> = {
-    greenlight: "Greenlight Capital (David Einhorn) now files as DME Capital Management.",
-    elliott: "Elliott moved its filings to Elliott Investment Management.",
-    "pershing-square": "Pershing Square (Bill Ackman) moved to a new filing entity.",
+    greenlight: "David Einhorn's firm now files as DME Capital Management.",
+    elliott: "Paul Singer's firm moved its filings to a new legal entity.",
+    "pershing-square": "Bill Ackman's firm moved its filings to a new legal entity.",
   };
   const out: { slug: string; name: string; note: string; old: number[]; cur: number; since: string | null }[] = [];
   for (const slug of Object.keys(names)) {
@@ -58,6 +58,8 @@ export default function AboutPage() {
   const latest = meta.quarterInfo[meta.latestQuarter];
   const spx = meta.sp500Sectors;
   const succ = successors();
+  /** the SEC accession number of the SPY filing, kept as a reference in the sources table */
+  const spxAccession = spx?.source.match(/\d{10}-\d{2}-\d{6}/)?.[0] ?? null;
   const sourceRows = Object.entries(meta.sources);
   const sourceName: Record<string, string> = { holdings: "Holdings", tickers: "Tickers", sectors: "Sectors", prices: "Prices" };
   let n = 0;
@@ -73,11 +75,19 @@ export default function AboutPage() {
 
         <nav aria-label="On this page" className="mb-16 rounded-[14px] border border-border bg-surface px-5 py-5">
           <div className="mb-3 text-[12px] font-medium uppercase tracking-[0.06em] text-muted">On this page</div>
-          <ol className="grid gap-x-6 gap-y-1.5 text-[14px] sm:grid-cols-2">
+          {/* Whole rows are the links: 40px tall on phones, compact from sm up. */}
+          <ol className="-mx-2 grid gap-x-6 text-[14px] sm:grid-cols-2 sm:gap-y-0.5">
             {TOC.map(([id, label], i) => (
-              <li key={id} className="flex gap-3">
-                <span aria-hidden className="num w-5 shrink-0 text-[12px] leading-[22px] text-faint">{String(i + 1).padStart(2, "0")}</span>
-                <a href={`#${id}`} className="rounded text-text hover:underline hover:decoration-border-strong hover:underline-offset-4">{label}</a>
+              <li key={id}>
+                <a
+                  href={`#${id}`}
+                  className="group flex min-h-10 items-center gap-3 rounded-[8px] px-2 text-text hover:bg-surface-2 sm:min-h-8"
+                >
+                  <span aria-hidden className="num w-5 shrink-0 text-[12px] text-faint group-hover:text-muted">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  {label}
+                </a>
               </li>
             ))}
           </ol>
@@ -195,7 +205,7 @@ export default function AboutPage() {
             </P>
             <P>
               The S&amp;P 500 sector mix used for comparison is built the same way from the holdings of the <Term term="SPY">SPY</Term>{" "}
-              ETF, taken from its N-PORT filing to the SEC{spx ? <> ({spx.source}, holdings as of {date(spx.period)})</> : null}. Same
+              ETF, taken from its N-PORT filing to the SEC{spx ? <> (holdings as of {date(spx.period)})</> : null}. Same
               method on both sides, so the comparison is like for like.
             </P>
           </Section>
@@ -255,8 +265,13 @@ export default function AboutPage() {
                   ),
                   body: (
                     <>
-                      {s.note} CIK <span className="num">{s.old.join(", ")}</span> → <span className="num">{s.cur}</span>
-                      {s.since ? <> from {quarterLabel(s.since)}</> : null}.
+                      {s.note}
+                      <span className="mt-1 block text-[13px] text-faint">
+                        <span className="whitespace-nowrap">
+                          CIK <span className="num">{s.old.join(", ")}</span> → <span className="num">{s.cur}</span>
+                        </span>
+                        {s.since ? <> · <span className="whitespace-nowrap">new filer from {quarterLabel(s.since)}</span></> : null}
+                      </span>
                     </>
                   ),
                 }))}
@@ -269,28 +284,31 @@ export default function AboutPage() {
             <Facts
               items={[
                 { label: "Data updated", value: date(meta.generatedAt), sub: `${meta.generatedAt.slice(11, 16)} UTC` },
-                { label: "Latest quarter", value: quarterLabel(meta.latestQuarter), sub: `${meta.filedLatest} of ${meta.fundsTracked} funds filed` },
-                { label: "Latest filing", value: date(meta.latestFilingDate), sub: `Newest 13F in the data · ${count(meta.stocks)} stock pages` },
+                { label: "Latest filing", value: date(meta.latestFilingDate), sub: "Newest 13F in the data" },
+                { label: "Stock pages", value: count(meta.stocks), sub: `Across ${meta.fundsTracked} tracked funds` },
               ]}
             />
             <dl className="divide-y divide-border overflow-hidden rounded-[14px] border border-border bg-surface text-[14px]">
               {sourceRows.map(([k, v]) => (
-                <div key={k} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">
+                <div key={k} className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-baseline gap-x-6 px-5 py-3">
                   <dt className="text-muted">{sourceName[k] ?? k}</dt>
                   <dd className="text-right text-text">{v}</dd>
                 </div>
               ))}
               {spx && (
-                <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">
+                <div className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-baseline gap-x-6 px-5 py-3">
                   <dt className="text-muted">S&amp;P 500 sectors</dt>
-                  <dd className="text-right text-text">SPY N-PORT, {date(spx.period)}</dd>
+                  <dd className="text-right text-text">
+                    SPY N-PORT, <span className="whitespace-nowrap">{date(spx.period)}</span>
+                    {spxAccession && <span className="num mt-0.5 block text-[12px] text-faint">{spxAccession}</span>}
+                  </dd>
                 </div>
               )}
             </dl>
           </Section>
 
           <Section id="advice" n={++n} title="Not investment advice">
-            <div className="rounded-[14px] border border-border-strong bg-surface px-6 py-6">
+            <div className="rounded-[14px] border border-border-strong bg-surface px-5 py-6 sm:px-6">
               <p className="text-[17px] font-medium leading-snug text-text">Holdings Atlas is for information and education only.</p>
               <p className="mt-3 text-[15px] leading-relaxed text-muted">
                 Nothing here is a recommendation to buy or sell anything. 13F data is delayed, incomplete and can contain errors; funds

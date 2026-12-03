@@ -1,7 +1,6 @@
 "use client";
 // Compare 2–3 funds for the global quarter. Picks live in the URL (?f=a,b,c) so a comparison can be shared.
 // While a new fund or quarter loads, the previous comparison stays on screen (dimmed) instead of blanking.
-import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useData } from "@/lib/data";
@@ -11,11 +10,9 @@ import type { Fund, FundQuarterDetail } from "@/lib/types";
 import { DataNote, EmptyState, SectionHeading, Skeleton, Term, cx } from "../ui";
 import { FundPicker } from "./FundPicker";
 import { OverlapSummary, type Side } from "./OverlapSummary";
-import { SeriesStyle, Swatch } from "./palette";
+import { SERIES_VARS, SeriesStyle, Swatch } from "./palette";
 import { SharedHoldings } from "./SharedHoldings";
 import { type Comparison, type PickerFund, MAX_FUNDS, biggestGap, compare, parsePick, resolveQuarter, sectorOrder } from "./compute";
-
-const SectorBars = dynamic(() => import("./SectorBars"), { ssr: false, loading: () => <Skeleton className="h-[380px]" /> });
 
 const SLOTS = [0, 1, 2] as const;
 
@@ -85,7 +82,7 @@ export default function CompareView({ funds }: { funds: PickerFund[] }) {
     if (!sectorKey) return null;
     const maps = pick.map((_, i) => fundFiles[i].data!.sectors[res[i]!.q] ?? {});
     const filed = pick.map((_, i) => fundFiles[i].data!.quarters.find((x) => x.q === res[i]!.q)?.filedAt ?? null);
-    return { key: sectorKey, maps, filed, labels: pick.map((s) => bySlug.get(s)!.name) };
+    return { key: sectorKey, maps, filed, labels: pick.map((s) => bySlug.get(s)!.name), initials: pick.map((s) => bySlug.get(s)!.initials) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectorKey, f0.data, f1.data, f2.data]);
   const [lastSectors, setLastSectors] = useState(sectorView);
@@ -223,7 +220,7 @@ function Footnotes({ sides, listedWeight, options }: { sides: Side[]; listedWeig
 }
 
 function SectorSection({ sectors, failed, spx, spxPeriod, n }: {
-  sectors: { key: string; maps: Record<string, number>[]; labels: string[] } | null;
+  sectors: { key: string; maps: Record<string, number>[]; labels: string[]; initials: string[] } | null;
   failed: boolean;
   spx: Record<string, number> | null;
   spxPeriod: string | null;
@@ -231,8 +228,6 @@ function SectorSection({ sectors, failed, spx, spxPeriod, n }: {
 }) {
   const names = sectors ? sectorOrder(sectors.maps, spx) : [];
   const gap = sectors ? biggestGap(sectors.maps) : null;
-  const k = sectors?.maps.length ?? n;
-  const rowH = k <= 2 ? 34 : 40;
   return (
     <section aria-labelledby="sectors">
       <SectionHeading
@@ -258,21 +253,21 @@ function SectorSection({ sectors, failed, spx, spxPeriod, n }: {
         {failed ? (
           <p className="py-10 text-center text-[13px] text-muted">The sector data didn&apos;t load. Reload the page to try again.</p>
         ) : !sectors ? (
-          <Skeleton className="h-[380px]" />
+          <Skeleton className={n > 2 ? "h-[560px]" : "h-[460px]"} />
         ) : !names.length ? (
           <p className="py-10 text-center text-[13px] text-muted">No sector data for these filings yet.</p>
         ) : (
           <>
             {gap && (
-              <p className="mb-5 text-[14px] text-text">
+              <p className="mb-6 text-[14px] leading-relaxed text-text">
                 Biggest gap: <span className="font-medium">{gap.sector}</span>
                 <span className="text-muted">
-                  {" "}— {sectors.labels[gap.hi]} <span className="num text-text">{pct(sectors.maps[gap.hi][gap.sector] ?? 0)}</span> vs{" "}
-                  {sectors.labels[gap.lo]} <span className="num text-text">{pct(sectors.maps[gap.lo][gap.sector] ?? 0)}</span>
+                  , {sectors.labels[gap.hi]} <span className="num text-text">{fixedW(sectors.maps[gap.hi][gap.sector] ?? 0)}</span> vs{" "}
+                  {sectors.labels[gap.lo]} <span className="num text-text">{fixedW(sectors.maps[gap.lo][gap.sector] ?? 0)}</span>
                 </span>
               </p>
             )}
-            <SectorBars key={k} names={names} funds={sectors.maps} labels={sectors.labels} spx={spx} height={Math.max(240, names.length * rowH + 16)} />
+            <SectorList names={names} funds={sectors.maps} initials={sectors.initials} spx={spx} />
           </>
         )}
       </div>
@@ -282,6 +277,101 @@ function SectorSection({ sectors, failed, spx, spxPeriod, n }: {
         {" "}Quarter shown: {quarterLabelSafe(sectors?.key)}.
       </p>
     </section>
+  );
+}
+
+/** One fixed decimal so a column lines up ("6.0%", not "6%"); a held sliver reads "<0.1%", never "0%". */
+function fixedW(v: number): string {
+  return v > 0 && v < 0.0005 ? "<0.1%" : `${(v * 100).toFixed(1)}%`;
+}
+
+/**
+ * Sectors as labelled rows (two columns from lg): every figure is printed, the S&P 500 weight is a number as well as
+ * a tick, and three funds read as easily as two. A canvas chart left three funds' values to hover only.
+ */
+function SectorList({ names, funds, initials, spx }: {
+  names: string[]; funds: Record<string, number>[]; initials: string[]; spx: Record<string, number> | null;
+}) {
+  const max = Math.max(0.0001, ...names.flatMap((n) => [...funds.map((f) => f[n] ?? 0), spx?.[n] ?? 0]));
+  const fixed = fixedW;
+  // sectors none of the funds hold collapse into one line instead of rows of empty bars
+  const held = names.filter((n) => funds.some((f) => (f[n] ?? 0) > 0));
+  const none = names.filter((n) => !held.includes(n));
+  const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}` : xs[0]);
+  // lg: two columns that read top to bottom, like the ranked list they are
+  const rows = Math.ceil(held.length / 2);
+  return (
+    <>
+    <ul
+      className="grid grid-cols-1 lg:grid-flow-col lg:grid-cols-2 lg:gap-x-12 lg:[grid-template-rows:repeat(var(--rows),auto)]"
+      style={{ ["--rows" as string]: rows }}
+    >
+      {held.map((n, idx) => {
+        const ref = spx?.[n];
+        return (
+          <li
+            key={n}
+            className={cx(
+              "border-t border-border py-3.5",
+              idx === 0 && "border-t-0 pt-0",
+              idx === rows && "lg:border-t-0 lg:pt-0",
+            )}
+          >
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 truncate text-[13px] font-medium text-text">{n}</span>
+              {ref != null && (
+                <span className="shrink-0 text-[12px] text-muted">
+                  S&amp;P 500 <span className="num">{fixed(ref)}</span>
+                </span>
+              )}
+            </div>
+            <div className="relative mt-2 space-y-1.5">
+              {funds.map((f, i) => {
+                const v = f[n] ?? 0;
+                return (
+                  <div key={i} className="grid grid-cols-[28px_minmax(0,1fr)_48px] items-center gap-2">
+                    <span className="num text-[11px] text-muted">{initials[i]}</span>
+                    <span aria-hidden className="block h-[6px] overflow-hidden rounded-full bg-surface-3">
+                      <span className="block h-full rounded-full" style={{ width: `${v > 0 ? Math.max(2, (v / max) * 100) : 0}%`, background: SERIES_VARS[i] }} />
+                    </span>
+                    <span className={cx("num text-right text-[12px]", v > 0 ? "text-text" : "text-muted")}>{v > 0 ? fixed(v) : "—"}</span>
+                  </div>
+                );
+              })}
+              {ref != null && (
+                // the index tick spans the bar column only (28px initials + 8px gap on the left, 8px gap + 48px value on the right)
+                <span
+                  aria-hidden
+                  className="absolute -bottom-1 -top-1 w-[2px] rounded-full bg-text opacity-75"
+                  style={{ left: `calc(36px + (100% - 92px) * ${Math.min(1, ref / max)} - 1px)` }}
+                />
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+    {none.length > 0 && (
+      <p className="mt-2 border-t border-border pt-3.5 text-[12px] leading-relaxed text-muted">
+        {funds.length === 2 ? "Neither fund holds" : "None of the three holds"} {list(none)}
+        {spx && none.some((n) => spx[n] != null) && (
+          <>
+            {" "}(S&amp;P 500:{" "}
+            {none
+              .filter((n) => spx[n] != null)
+              .map((n, i) => (
+                <span key={n}>
+                  {i > 0 && ", "}
+                  {n} <span className="num">{fixed(spx[n])}</span>
+                </span>
+              ))}
+            )
+          </>
+        )}
+        .
+      </p>
+    )}
+    </>
   );
 }
 

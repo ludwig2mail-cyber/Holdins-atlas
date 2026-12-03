@@ -2,12 +2,22 @@
 // Every fund's copycat, ranked. Sortable by any metric; a row click puts that fund in the featured chart.
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { pct, signedPct } from "@/lib/format";
+import { pct } from "@/lib/format";
 import type { ScoreRow } from "@/lib/types";
 import { Card, EmptyState, FundAvatar, Term, cx } from "../ui";
 import { MethodToggle } from "./controls";
 import { ScoreTerm } from "./ScoreTerm";
-import { BEST_DESC, COVERAGE_MIN, SCORABLE_MIN, SORT_LABEL, cashPeriods, excessOf, reasonText, shortOfPrices, sortRows, splitScored, totalPct, type Method, type SortKey } from "./util";
+import { BEST_DESC, COVERAGE_MIN, SCORABLE_MIN, SORT_LABEL, cashPeriods, excessOf, fixedPct, metricValue, pts, reasonText, shortOfPrices, sortRows, splitScored, totalPct, type Method, type SortKey } from "./util";
+
+/** One formatter per column, fixed decimals so every figure in a column lines up. */
+const FMT: Record<SortKey, (v: number | null | undefined) => string> = {
+  cagr: (v) => fixedPct(v),
+  excess: pts,
+  total: totalPct,
+  mdd: (v) => fixedPct(v),
+  vol: (v) => fixedPct(v),
+  hit: (v) => fixedPct(v, 0),
+};
 
 function Coverage({ r, className }: { r: ScoreRow; className?: string }) {
   const c = r.coverage ?? r.equal?.coverage ?? r.value?.coverage;
@@ -18,9 +28,10 @@ function Coverage({ r, className }: { r: ScoreRow; className?: string }) {
       Price coverage <span className="num">{pct(c, 0)}</span>
       {cash > 0 && (
         <>
-          {" "}
+          {/* a comma, not a "·", so a wrapped line never starts with a stray separator */}
+          ,{" "}
           <span className="whitespace-nowrap">
-            · <span className="num">{cash}</span> of <span className="num">{r.periods}</span> in cash
+            <span className="num">{cash}</span> of <span className="num">{r.periods}</span> in cash
           </span>
         </>
       )}
@@ -37,11 +48,10 @@ function NotScored({ rows }: { rows: ScoreRow[] }) {
         Not scored: not enough price history for their largest holdings
       </h3>
       <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-muted">
-        <span className="num">{rows.length}</span> {rows.length === 1 ? "fund is" : "funds are"} left out of the ranking. A fund is
-        ranked only if at least <span className="num">{pct(SCORABLE_MIN, 0)}</span> of its filings had{" "}
-        <span className="num">{pct(COVERAGE_MIN, 0)}</span> or more of their top-10 value priced on the copy date; otherwise a result
-        would mostly measure missing prices. &ldquo;Copyable&rdquo; means at least <span className="num">{pct(COVERAGE_MIN, 0)}</span> of
-        that filing&apos;s top-10 value was priced. Listed alphabetically, not by performance.
+        <span className="num">{rows.length}</span> {rows.length === 1 ? "fund is" : "funds are"} left out of the ranking: fewer than{" "}
+        <span className="num">{pct(SCORABLE_MIN, 0)}</span> of their filings were copyable, meaning at least{" "}
+        <span className="num">{pct(COVERAGE_MIN, 0)}</span> of the top-10 value had a price on the copy date. A result would mostly
+        measure missing prices. Listed alphabetically, not by performance.
       </p>
       <ul className="mt-6 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((r) => (
@@ -86,9 +96,10 @@ function Excess({ v, max, className }: { v: number | null; max: number; classNam
           style={{ width: `${w}%` }}
         />
       </span>
-      <span className={cx("num w-[64px] shrink-0 text-right text-[13px]", up ? "text-buy" : "text-sell")}>
+      <span className={cx("num w-[88px] shrink-0 whitespace-nowrap text-right text-[13px]", up ? "text-buy" : "text-sell")}>
         <span aria-hidden className="mr-1 text-[9px]">{up ? "▲" : "▼"}</span>
-        {signedPct(v)}
+        {pts(v)}
+        <span className="sr-only">{up ? " ahead of" : " behind"} SPY</span>
       </span>
     </span>
   );
@@ -172,36 +183,32 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
           {sorted.map((r, i) => {
             const m = r[method];
             const on = r.slug === selected;
+            // the figure on the right follows the sort, so whatever the list is ordered by is what it shows
+            const key: SortKey = sort.key === "excess" ? "cagr" : sort.key;
             return (
               <li key={r.slug}>
                 <button
                   type="button"
                   onClick={() => onSelect(r.slug)}
                   aria-pressed={on}
-                  className={cx("press block w-full rounded-[14px] border bg-surface p-4 text-left", on ? "border-accent/50" : "border-border")}
+                  className={cx("press block w-full rounded-[14px] border px-4 py-3.5 text-left", on ? "border-accent/50 bg-accent-soft" : "border-border bg-surface")}
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="num w-5 shrink-0 text-[12px] text-muted"><span className="sr-only">Rank </span>{i + 1}</span>
-                    <FundAvatar initials={r.initials} size={32} />
+                  <div className="flex items-start gap-3">
+                    <span className="num mt-2 w-5 shrink-0 text-[12px] text-muted"><span className="sr-only">Rank </span>{i + 1}</span>
+                    <FundAvatar initials={r.initials} size={32} className="shrink-0" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-medium text-text">{r.name}</span>
+                      <span className="block text-[14px] font-medium leading-snug text-text">{r.name}</span>
                       <Coverage r={r} className="mt-0.5" />
                     </span>
-                    <span className="text-right">
-                      <span className="num block text-[17px] font-medium text-text">{pct(m?.cagr)}</span>
-                      <span className="block text-[11px] text-muted">CAGR</span>
+                    <span className="shrink-0 text-right">
+                      <span className="num block text-[17px] font-medium leading-tight text-text">{FMT[key](metricValue(m, key))}</span>
+                      <span className="block text-[11px] text-muted">{SORT_LABEL[key]}</span>
                     </span>
                   </div>
-                  <div className="mt-3 flex items-center gap-3">
+                  <div className="mt-3 flex items-center gap-3 pl-8">
                     <span className="shrink-0 text-[11px] text-muted">vs SPY</span>
                     <Excess v={excessOf(m)} max={maxEx} className="min-w-0 flex-1" />
                   </div>
-                  <dl className="mt-3 grid grid-cols-4 gap-2 text-[11px] text-muted">
-                    <div><dt>Total</dt><dd className="num mt-0.5 text-[13px] text-text">{totalPct(m?.total_return)}</dd></div>
-                    <div><dt>Drawdown</dt><dd className="num mt-0.5 text-[13px] text-text">{pct(m?.max_drawdown)}</dd></div>
-                    <div><dt>Volatility</dt><dd className="num mt-0.5 text-[13px] text-text">{pct(m?.volatility)}</dd></div>
-                    <div><dt>Hit rate</dt><dd className="num mt-0.5 text-[13px] text-text">{pct(m?.hit_rate, 0)}</dd></div>
-                  </dl>
                 </button>
               </li>
             );
@@ -218,10 +225,10 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
               <th scope="col" className="w-[44px] px-3 py-3 text-left text-[12px] font-medium text-muted"><span className="sr-only">Rank</span><span aria-hidden>#</span></th>
               <th scope="col" className="px-3 py-3 text-left text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Fund</th>
               {th("cagr", "w-[88px]")}
-              {th("excess", "w-[176px] xl:w-[236px]")}
-              {th("total", "w-[128px]")}
-              {th("mdd", "w-[136px]")}
-              {th("vol", "w-[112px]")}
+              {th("excess", "w-[200px] xl:w-[256px]")}
+              {th("total", "w-[120px]")}
+              {th("mdd", "w-[132px]")}
+              {th("vol", "w-[108px]")}
               {th("hit", "w-[96px]")}
             </tr>
           </thead>
@@ -246,12 +253,12 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
                       </span>
                     </button>
                   </td>
-                  <td className="num px-3 py-3 text-right text-text">{pct(m?.cagr)}</td>
+                  <td className="num px-3 py-3 text-right text-text">{FMT.cagr(m?.cagr)}</td>
                   <td className="px-3 py-3"><Excess v={excessOf(m)} max={maxEx} /></td>
                   <td className="num px-3 py-3 text-right text-text">{totalPct(m?.total_return)}</td>
-                  <td className="num px-3 py-3 text-right text-text">{pct(m?.max_drawdown)}</td>
-                  <td className="num px-3 py-3 text-right text-text">{pct(m?.volatility)}</td>
-                  <td className="num px-3 py-3 text-right text-text">{pct(m?.hit_rate, 0)}</td>
+                  <td className="num px-3 py-3 text-right text-text">{FMT.mdd(m?.max_drawdown)}</td>
+                  <td className="num px-3 py-3 text-right text-text">{FMT.vol(m?.volatility)}</td>
+                  <td className="num px-3 py-3 text-right text-text">{FMT.hit(m?.hit_rate)}</td>
                 </tr>
               );
             })}
@@ -259,12 +266,10 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
         </table>
       </Card>
       <p className="mt-3 text-[12px] leading-relaxed text-muted">
-        Excess = copycat <Term term="CAGR">CAGR</Term> minus SPY&apos;s over the same dates. Max <Term term="drawdown">drawdown</Term> and{" "}
-        <Term term="volatility">volatility</Term> are measured on weekly values; <Term term="hit rate">hit rate</Term> counts the
-        filing-to-filing periods the copy could follow. <ScoreTerm term="price coverage">Price coverage</ScoreTerm> is the average
-        share of each filing&apos;s top-10 value that had a price on the copy date; after a filing below{" "}
-        <span className="num">{pct(COVERAGE_MIN, 0)}</span> the copy sits <ScoreTerm term="in cash">in cash</ScoreTerm> (no return)
-        until the next one, which can flatten its line and its CAGR.
+        Excess = copycat <Term term="CAGR">CAGR</Term> minus SPY&apos;s over the same dates, in percentage points. Max{" "}
+        <Term term="drawdown">drawdown</Term> and <Term term="volatility">volatility</Term> are measured on weekly values;{" "}
+        <Term term="hit rate">hit rate</Term> counts the filing-to-filing periods the copy could follow. Time{" "}
+        <ScoreTerm term="in cash">in cash</ScoreTerm> earns nothing, which flattens a copy&apos;s line and its CAGR.
       </p>
       </>
       )}

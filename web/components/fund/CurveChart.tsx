@@ -3,12 +3,12 @@
 import { date } from "@/lib/format";
 import EChart, { axisStyle, tipRow, tipTitle } from "../charts/EChart";
 
-export default function CurveChart({ curve, name }: { curve: [string, number, number][]; name: string }) {
+export default function CurveChart({ curve, name, className = "h-[220px] w-full" }: { curve: [string, number, number][]; name: string; className?: string }) {
   const last = curve[curve.length - 1];
   return (
     <EChart
       ariaLabel={`Growth of $1 copying ${name} versus SPY, from ${date(curve[0][0])} to ${date(last[0])}: $${last[1].toFixed(2)} versus $${last[2].toFixed(2)}`}
-      className="h-[220px] w-full"
+      className={className}
       deps={[curve.length, last[0], last[1]]}
       option={(c) => ({
         grid: { left: 40, right: 8, top: 8, bottom: 24 },
