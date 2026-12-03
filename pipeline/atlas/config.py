@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = Path(os.environ.get("ATLAS_DATA_DIR", ROOT / "data"))
 CACHE_DIR = DATA_DIR / "cache"
 DB_PATH = Path(os.environ.get("ATLAS_DB", DATA_DIR / "atlas.db"))
-WEB_DATA = ROOT / "web" / "public" / "data"
+WEB_DATA = Path(os.environ.get("ATLAS_WEB_DATA", ROOT / "web" / "public" / "data"))
 FUNDS_YAML = ROOT / "funds.yaml"
 
 # First quarter-end loaded. 2018Q1 gives 8+ years of history.
