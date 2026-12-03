@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import ScorecardView from "@/components/scorecard/ScorecardView";
 import { DataNote, PageHeader, Term } from "@/components/ui";
-import { date } from "@/lib/format";
+import { date, pct } from "@/lib/format";
+import { COVERAGE_MIN, SCORABLE_MIN } from "@/components/scorecard/util";
 import { getMeta, readData } from "@/lib/server-data";
 import type { ScoreRow } from "@/lib/types";
 
@@ -15,7 +16,10 @@ export const metadata: Metadata = {
 const STEPS: { title: string; body: React.ReactNode }[] = [
   { title: "Wait for the filing", body: "Each copy starts on the day the 13F became public, not the quarter end it describes." },
   { title: "Buy the next day", body: "Shares are bought at the close of the next trading day after the filing date." },
-  { title: "Top 10 stocks only", body: "Only the ten largest common-stock positions. Options and other securities are left out." },
+  {
+    title: "Top 10 stocks only",
+    body: `The ten largest share positions, no options. If less than ${pct(COVERAGE_MIN, 0)} of their value has a price that day, the copy holds cash until the next filing.`,
+  },
   { title: "Rebalance on every filing", body: "Each new filing rebuilds the copy. Equal-weighted gives each stock 10%; value-weighted mirrors the fund's own sizing." },
 ];
 
@@ -52,7 +56,15 @@ export default function ScorecardPage() {
             </li>
           ))}
         </ol>
-        <div className="mt-6">
+        <p className="mt-6 max-w-3xl text-[13px] leading-relaxed text-muted">
+          <span className="font-medium text-text">Price coverage</span> is the average share of each filing&apos;s top-10 value that
+          had a price on the copy date. Time spent in cash counts as zero return in the results but is left out of the hit rate. A
+          fund is ranked only if at least {pct(SCORABLE_MIN, 0)} of its filings could be copied; the others are listed below the
+          leaderboard with the reason. Companies that were later bought out, merged or went bankrupt often have no price history in
+          our source, so they count as unpriced, and a held stock that stops trading is kept at its last price. Results can
+          therefore miss takeover gains or final losses.
+        </p>
+        <div className="mt-4">
           <DataNote
             quarter={meta.latestQuarter}
             filed={meta.latestFilingDate}

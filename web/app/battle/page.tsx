@@ -13,7 +13,8 @@ export const metadata: Metadata = {
 
 export default function BattlePage() {
   const meta = getMeta();
-  const rows = readData<ScoreRow[]>("scorecard.json").filter((r) => r.equal || r.value);
+  // Unscored funds stay pickable: the battle explains why they cannot be raced instead of hiding them.
+  const rows = readData<ScoreRow[]>("scorecard.json");
   return (
     <div className="page-enter">
       <PageHeader

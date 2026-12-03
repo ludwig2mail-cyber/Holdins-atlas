@@ -33,6 +33,7 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
   const xs = rows.map((r) => r.buyers);
   const xMin = xs.length ? Math.min(...xs) : 2;
   const xMax = xs.length ? Math.max(...xs) : 10;
+  const ticks = Array.from({ length: xMax - xMin + 1 }, (_, i) => xMin + i);
   const denom = Math.max(1, fundsTracked);
   // On touch screens the first tap shows the tooltip; a second tap on the same bubble opens it.
   const armed = useRef<string | null>(null);
@@ -64,10 +65,11 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
           type: "value",
           min: xMin - 0.6,
           max: xMax + 0.6,
-          interval: 1,
           ...axisStyle(c),
+          // the axis is padded by 0.6 either side, so ticks would fall between whole counts: pin them to integers
+          axisTick: { ...axisStyle(c).axisTick, customValues: ticks },
           splitLine: { show: true, lineStyle: { color: c.border, opacity: 0.35 } },
-          axisLabel: { ...axisStyle(c).axisLabel, formatter: (v: number) => (Number.isInteger(v) ? String(v) : "") },
+          axisLabel: { ...axisStyle(c).axisLabel, customValues: ticks, formatter: (v: number) => String(v) },
         },
         yAxis: log
           ? { type: "log", logBase: 10, ...axisStyle(c), axisLabel: { ...axisStyle(c).axisLabel, formatter: (v: number) => money(v, 0) } }

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Aside, Facts, List, P, Section, Steps } from "@/components/about/Prose";
 import { PageHeader, Term } from "@/components/ui";
-import { count, date, quarterLabel } from "@/lib/format";
+import { COVERAGE_MIN, SCORABLE_MIN } from "@/components/scorecard/util";
+import { count, date, pct, quarterLabel } from "@/lib/format";
 import { getFunds, getMeta, readData } from "@/lib/server-data";
 import type { Fund } from "@/lib/types";
 
@@ -209,8 +210,10 @@ export default function AboutPage() {
                 <>Wait for each quarter&apos;s original 13F. Its <strong>filing date</strong> is when the holdings became public.</>,
                 <>Buy at the <strong>close of the next trading day</strong>, so no one trades on information they could not have had.</>,
                 <>
-                  Take the fund&apos;s <strong>top 10</strong> stock positions (no options). Names without a price that day are skipped; if
-                  less than 80% of the top-10 value can be priced, the copycat sits in cash until the next filing.
+                  Take the fund&apos;s <strong>top 10</strong> stock positions (no options). Names without a price that day are skipped
+                  (no smaller holding takes their place). If less than <strong>{pct(COVERAGE_MIN, 0)}</strong> of the top-10 value can be priced, the filing
+                  is <strong>unscorable</strong>: the copycat sits in cash (zero return) until the next filing, and that period is left out of the hit
+                  rate.
                 </>,
                 <>Weight them two ways: <strong>equal</strong> (10% each) or by <strong>value</strong> (as in the filing).</>,
                 <>Hold until the next filing, then rebalance. Compare the result with <Term term="SPY">SPY</Term> (adjusted close).</>,
@@ -218,11 +221,20 @@ export default function AboutPage() {
             />
             <P>
               The scorecard reports <Term term="CAGR">CAGR</Term>, maximum <Term term="drawdown">drawdown</Term>,{" "}
-              <Term term="volatility">volatility</Term> and <Term term="hit rate">hit rate</Term>.
+              <Term term="volatility">volatility</Term> and <Term term="hit rate">hit rate</Term>, plus <strong>price coverage</strong>:
+              the average share of each filing&apos;s top-10 value that had a price on the copy date. A fund is ranked only if at
+              least <strong>{pct(SCORABLE_MIN, 0)}</strong> of its filings could be copied. Funds below that are listed as not scored, with the reason,
+              and get no rank, chart or return figure.
+            </P>
+            <P>
+              One known gap: companies that were later bought out, merged or went bankrupt often have no price history in our source.
+              They count as unpriced on the copy date, a common reason a fund cannot be scored, and a held stock that
+              stops trading is kept at its last price, so a takeover premium or a final loss can be missed.
             </P>
             <Aside>
               Results are <strong className="font-medium text-text">historical and hypothetical</strong>. They ignore trading costs and
-              taxes, hold long positions only (no shorts, no cash) and say nothing about the future.
+              taxes, hold long positions only (no shorts, and no cash except in unscorable periods) and say nothing about the future.
+              Not investment advice.
             </Aside>
           </Section>
 

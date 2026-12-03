@@ -12,7 +12,7 @@ import type { FundIndexEntry, QuarterFile } from "@/lib/types";
 import TimeMachine from "../TimeMachine";
 import { Card, DataNote, EmptyState, SectionHeading, Skeleton, Term, cx } from "../ui";
 import { ConsensusTable, type Origin } from "./ConsensusTable";
-import { CHART_MAX, DEFAULT_FILTERS, derive, int, label, type Derived, type Filters, type FundInfo } from "./compute";
+import { CHART_MAX, CHART_MAX_PHONE, DEFAULT_FILTERS, chartCut, derive, int, label, usePhone, type ChartCut, type Derived, type Filters, type FundInfo } from "./compute";
 import { FilterBar } from "./Filters";
 
 const BubbleChart = dynamic(() => import("./BubbleChart"), { ssr: false, loading: () => <Skeleton className="h-[340px] sm:h-[440px]" /> });
@@ -41,7 +41,9 @@ export default function ConsensusBoard() {
 
   const rows = useMemo(() => (qf ? derive(qf.consensus, funds, filters) : []), [qf, funds, filters]);
   // the chart and the network plot only the broadest rows; the table pages through all of them
-  const plotted = useMemo(() => rows.slice(0, CHART_MAX), [rows]);
+  const phone = usePhone();
+  const chart = useMemo(() => chartCut(rows, phone ? CHART_MAX_PHONE : CHART_MAX), [rows, phone]);
+  const plotted = chart.plotted;
   const top15 = useMemo(() => rows.slice(0, 15), [rows]);
   const sectors = useMemo(() => {
     const s = new Set((qf?.consensus ?? []).map((r) => r.sec));
@@ -91,7 +93,9 @@ export default function ConsensusBoard() {
   const [showNet, setShowNet] = useState(false);
 
   const firstQuarter = qf && qf.consensus.length === 0 && quarters.indexOf(qf.q) === 0;
-  const filtered = filters.styles.length > 0 || filters.newOnly;
+  const filtered = filters.styles.length > 0;
+  // how the chart note names the buyers it counts
+  const who = `${filtered ? "of the selected funds" : "funds"}${filters.newOnly ? " as a new position" : ""}`;
   const big = useMemo(() => rows.filter((r) => r.buyers >= BIG).length, [rows]);
 
   return (
@@ -134,7 +138,7 @@ export default function ConsensusBoard() {
                 funds={funds}
                 fundsTracked={meta.fundsTracked}
                 onPick={onPick}
-                ariaLabel={chartLabel(rows, plotted.length, quarter)}
+                ariaLabel={chartLabel(rows, chart, who, quarter)}
               />
             ) : (
               <Skeleton className="h-[340px] sm:h-[440px]" />
@@ -159,9 +163,7 @@ export default function ConsensusBoard() {
           </div>
           {rows.length > plotted.length && (
             <p className="mt-3 border-t border-border pt-3 text-[12px] text-muted">
-              Plotting the <span className="num text-text">{int(plotted.length)}</span> stocks with the most funds buying
-              (ties broken by $ added) out of <span className="num text-text">{int(rows.length)}</span>, so the chart stays readable.
-              The table below lists all of them.
+              <PlotNote rows={rows} chart={chart} who={who} /> The table below lists all of them.
             </p>
           )}
         </Card>
@@ -266,11 +268,26 @@ function Lead({ rows, filtered, newOnly }: { rows: Derived[]; filtered: boolean;
   return <><span className="num">{tied.length}</span> stocks were each {newOnly ? "opened as a new position by" : "bought by"} {N} {who}, led by <span className="text-text">{name(tied[0])}</span> (<span className="num">{money(tied[0].added)}</span> added).</>;
 }
 
-function chartLabel(rows: Derived[], plotted: number, q: string): string {
+/** Says exactly which stocks the chart plots when it cannot plot them all. */
+function plotText(rows: Derived[], { plotted, cut, from }: ChartCut, funds: string): string {
+  const n = int(plotted.length), of = int(rows.length);
+  if (cut === null) return `Plotting the ${n} stocks bought by ${from} or more ${funds}, out of ${of}, so the chart stays readable.`;
+  const inCut = rows.filter((r) => r.buyers === cut).length;
+  const shown = plotted.filter((r) => r.buyers === cut).length;
+  const head = plotted.length - shown;
+  return head > 0
+    ? `Plotting ${n} of ${of} stocks so the chart stays readable: all ${int(head)} bought by ${cut + 1} or more ${funds}, and the ${int(shown)} of the ${int(inCut)} bought by ${cut} with the most $ added.`
+    : `Plotting the ${n} stocks with the most $ added among the ${int(inCut)} bought by ${cut} ${funds} (${of} in all), so the chart stays readable.`;
+}
+
+/** The same sentence on screen, with its figures in the mono numeral face. */
+function PlotNote({ rows, chart, who }: { rows: Derived[]; chart: ChartCut; who: string }) {
+  return <>{plotText(rows, chart, who).split(/(\d+(?:,\d{3})*)/).map((part, i) => (i % 2 ? <span key={i} className="num text-text">{part}</span> : part))}</>;
+}
+
+function chartLabel(rows: Derived[], chart: ChartCut, who: string, q: string): string {
   if (!rows.length) return `Consensus bubble chart for ${quarterLabel(q)}: no stocks match.`;
   const top = rows.slice(0, 3).map((r) => `${label(r, 30)} (${r.buyers} funds, ${money(r.added)})`).join("; ");
-  const what = plotted < rows.length
-    ? `the ${int(plotted)} stocks with the most funds buying, out of ${int(rows.length)} bought by several funds`
-    : `${int(rows.length)} stocks bought by several funds`;
-  return `Bubble chart of ${what} in ${quarterLabel(q)}, by funds buying and dollars added. Top: ${top}. The table below lists every stock.`;
+  const what = chart.plotted.length < rows.length ? plotText(rows, chart, who) : `Plotting all ${int(rows.length)} stocks.`;
+  return `Bubble chart of consensus stocks in ${quarterLabel(q)}, by funds buying and dollars added. ${what} Top: ${top}. The table below lists every stock.`;
 }

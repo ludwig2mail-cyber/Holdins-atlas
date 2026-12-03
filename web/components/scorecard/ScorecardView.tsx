@@ -11,7 +11,7 @@ import { Card, EmptyState, Label, Skeleton, StyleTag, Term, cx } from "../ui";
 import { FundSelect, HonestyNote, MethodToggle, setMethod, useMethod } from "./controls";
 import Leaderboard from "./Leaderboard";
 import { ScoreTerm } from "./ScoreTerm";
-import { COVERAGE_MIN, SCORABLE_MIN, START_CASH, bestByCagr, cashPeriods, curveOf, dollars, excessOf, isScored, reasonText } from "./util";
+import { COVERAGE_MIN, SCORABLE_MIN, START_CASH, bestByCagr, cashPeriods, curveOf, dollars, excessOf, isScored, neededPeriods, reasonText, shortOfPrices } from "./util";
 
 const ScoreCurveChart = dynamic(() => import("./ScoreCurveChart"), {
   ssr: false,
@@ -21,7 +21,7 @@ const ScoreCurveChart = dynamic(() => import("./ScoreCurveChart"), {
 function Tile({ label, value, sub }: { label: React.ReactNode; value: string; sub: React.ReactNode }) {
   return (
     <div className="bg-surface px-4 py-5 sm:px-5">
-      <Label>{label}</Label>
+      <Label className="[&_button]:[text-transform:inherit]">{label}</Label>
       <div className="num mt-3 text-[24px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[28px]">{value}</div>
       <div className="mt-2 text-[12px] text-muted">{sub}</div>
     </div>
@@ -79,7 +79,7 @@ function CoverageLine({ row, m }: { row: ScoreRow; m: Metrics }) {
           <span className="num">{copied}</span> of <span className="num">{total}</span> filings copied
           {cash > 0 && (
             <>
-              , <span className="num">{cash}</span> <ScoreTerm term="in cash">in cash</ScoreTerm>
+              , <span className="num">{cash}</span> <ScoreTerm term="in cash">in cash</ScoreTerm> (flat stretches in the chart)
             </>
           )}
         </>
@@ -92,23 +92,29 @@ function CoverageLine({ row, m }: { row: ScoreRow; m: Metrics }) {
 function Unscored({ row }: { row: ScoreRow }) {
   const total = row.periods ?? 0;
   const copied = row.scorablePeriods ?? 0;
-  const needed = Math.ceil(total * SCORABLE_MIN);
+  const short = shortOfPrices(row);
   return (
     <div className="mt-8">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex h-6 items-center rounded-full border border-border-strong px-2.5 text-[12px] font-medium text-muted">
-          <ScoreTerm term="not scored">Not scored</ScoreTerm>
+          {short ? <ScoreTerm term="not scored">Not scored</ScoreTerm> : "Not scored"}
         </span>
         <StyleTag style={row.style} />
       </div>
       <p className="mt-4 max-w-2xl text-[20px] font-medium leading-snug tracking-[-0.01em] text-text sm:text-[24px]">
-        Not enough price data to score a copy of {row.name}.
+        {short ? `Not enough price data to score a copy of ${row.name}.` : `A copy of ${row.name} cannot be scored yet.`}
       </p>
       <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-muted">
-        {reasonText(row.reason)} For every other filing the copy would have held cash, so a growth figure would mostly measure missing
-        prices, not the fund&apos;s picks. That is why it has no rank, chart or <Term term="CAGR">CAGR</Term> here.
+        {reasonText(row.reason)}{" "}
+        {short && (
+          <>
+            After any filing below that line the copy would sit in cash, so a growth figure would mostly measure missing prices,
+            not the fund&apos;s picks.{" "}
+          </>
+        )}
+        That is why it has no rank, chart or <Term term="CAGR">CAGR</Term> here.
       </p>
-      {total > 0 && (
+      {short && (
         <div className="mt-6 grid grid-cols-1 gap-px overflow-hidden rounded-[12px] border border-border bg-border sm:grid-cols-3">
           <Tile
             label={<ScoreTerm term="price coverage">Price coverage</ScoreTerm>}
@@ -116,13 +122,13 @@ function Unscored({ row }: { row: ScoreRow }) {
             sub="of the top-10 value, on average"
           />
           <Tile
-            label="Filings it could copy"
+            label="Copyable filings"
             value={`${copied} of ${total}`}
             sub={<>at least <span className="num">{pct(COVERAGE_MIN, 0)}</span> of the top 10 priced</>}
           />
           <Tile
             label="Needed to be ranked"
-            value={`${needed} of ${total}`}
+            value={`${neededPeriods(total)} of ${total}`}
             sub={<><span className="num">{pct(SCORABLE_MIN, 0)}</span> of its filings</>}
           />
         </div>
@@ -167,7 +173,8 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
         <Card className="p-5 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <FundSelect id="score-fund" label="Copy this fund" rows={rows} value={row.slug} onChange={(s) => select(s, false)} className="w-full sm:w-[340px]" />
-            <MethodToggle value={method} onChange={changeMethod} />
+            {/* an unscored fund has no figures to weigh two ways */}
+            {scored && <MethodToggle value={method} onChange={changeMethod} />}
           </div>
 
           {!scored ? (

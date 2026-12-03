@@ -47,7 +47,7 @@ export function ScoreTerm({ term, children }: { term: ScoreTermKey; children?: R
           e.stopPropagation(); // inside clickable rows: explain, do not select
           setOpen((o) => !o);
         }}
-        className="cursor-help underline decoration-dotted decoration-faint underline-offset-[3px]"
+        className="cursor-help underline decoration-dotted [text-transform:inherit] decoration-faint underline-offset-[3px]"
       >
         {children ?? term}
       </button>

@@ -173,13 +173,16 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
             <tr className="border-b border-border">
               {COLS.map((c) => {
                 const active = sort.key === c.key;
+                const arrow = <span aria-hidden className={cx("text-[9px]", !active && "opacity-0")}>{active && sort.dir === 1 ? "▲" : "▼"}</span>;
                 return (
                   <th key={c.key} scope="col" aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
                     className={cx("px-3 py-3 font-medium first:pl-5", c.align === "right" ? "text-right" : "text-left", c.cls)}>
                     <button type="button" onClick={() => onSort(c.key)}
                       className={cx("inline-flex items-center gap-1 text-[12px] uppercase tracking-[0.06em] hover:text-text", active ? "text-text" : "text-muted")}>
+                      {/* the arrow sits on the inner side so right-aligned labels line up with their numbers */}
+                      {c.align === "right" && arrow}
                       {c.label}
-                      <span aria-hidden className={cx("text-[9px]", !active && "opacity-0")}>{active && sort.dir === 1 ? "▲" : "▼"}</span>
+                      {c.align === "left" && arrow}
                     </button>
                   </th>
                 );

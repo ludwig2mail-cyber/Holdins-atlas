@@ -1,10 +1,14 @@
 "use client";
-// Section 7: a short, honest look at what copying this fund's filings would have done. Hidden if there is no score.
+// Section 7: a short, honest look at what copying this fund's filings would have done. If the fund could not be scored
+// (too few of its largest holdings had a price on the copy dates) it says so and why, with no curve or CAGR.
+// Hidden only when the export has no score information at all.
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { date, pct } from "@/lib/format";
 import type { Fund } from "@/lib/types";
 import { Card, Label, SectionHeading, Skeleton, Term } from "../ui";
+import { ScoreTerm } from "../scorecard/ScoreTerm";
+import { SCORABLE_MIN, cashPeriods, neededPeriods, reasonText, shortOfPrices, statusOfFund } from "../scorecard/util";
 
 const CurveChart = dynamic(() => import("./CurveChart"), { ssr: false, loading: () => <Skeleton className="h-[220px]" /> });
 
@@ -17,8 +21,69 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
       </section>
     );
   }
+  const status = statusOfFund(fund);
   const s = fund.score?.equal;
+  const scorecardLink = (
+    <Link href="/scorecard/" className="press rounded-full border border-border px-4 py-2 text-[13px] font-medium text-text hover:border-border-strong">
+      Full scorecard →
+    </Link>
+  );
+  if (status && !status.scored) {
+    const short = shortOfPrices(status);
+    return (
+      <section aria-labelledby="copycat" className="mb-20">
+        <SectionHeading
+          id="copycat"
+          title="If you had copied them"
+          sub={<>A hypothetical copy of the top 10 holdings, bought the day after each filing became public, versus <Term term="SPY">SPY</Term>.</>}
+          right={scorecardLink}
+        />
+        <Card className={`grid gap-6 p-5 sm:p-6 lg:gap-10 ${short ? "lg:grid-cols-[minmax(0,1fr)_260px]" : ""}`}>
+          <div className="min-w-0">
+            <div className="text-[15px] font-medium text-text">
+              {short ? (
+                <><ScoreTerm term="not scored">Not scored</ScoreTerm>: not enough price history for {name}&apos;s largest holdings</>
+              ) : (
+                "Not scored yet"
+              )}
+            </div>
+            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-muted">
+              {reasonText(status.reason)}{" "}
+              {short && (
+                <>
+                  A fund is scored only when at least <span className="num">{pct(SCORABLE_MIN, 0)}</span> of its filings can be copied
+                  this way. Below that, a growth figure
+                  would mostly measure missing prices,{" "}
+                </>
+              )}
+              {short ? "so none is shown." : "No growth figure is shown until it can be."}
+            </p>
+          </div>
+          {short && (
+            <div className="grid grid-cols-2 gap-6 lg:grid-cols-1 lg:border-l lg:border-border lg:pl-10">
+              <div>
+                <Label className="[&_button]:[text-transform:inherit]"><ScoreTerm term="price coverage">Price coverage</ScoreTerm></Label>
+                <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{pct(status.coverage, 0)}</div>
+                <div className="mt-2 text-[12px] text-muted">of the top-10 value, on average</div>
+              </div>
+              <div>
+                <Label>Copyable filings</Label>
+                <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">
+                  {status.scorablePeriods} of {status.periods}
+                </div>
+                <div className="mt-2 text-[12px] text-muted">
+                  <span className="num">{neededPeriods(status.periods)}</span> needed to be scored
+                </div>
+              </div>
+            </div>
+          )}
+        </Card>
+      </section>
+    );
+  }
   if (!s || s.curve.length < 2) return null;
+  const cov = status?.coverage ?? s.metrics.coverage ?? null;
+  const cash = cashPeriods(status);
   const m = s.metrics;
   const end = s.curve[s.curve.length - 1];
   const beat = m.cagr != null && m.spy_cagr != null ? m.cagr - m.spy_cagr : null;
@@ -29,11 +94,7 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
         id="copycat"
         title="If you had copied them"
         sub={<>Growth of $1 in a hypothetical copy of the top 10 holdings, bought the day after each filing became public, versus <Term term="SPY">SPY</Term>.</>}
-        right={
-          <Link href="/scorecard/" className="press rounded-full border border-border px-4 py-2 text-[13px] font-medium text-text hover:border-border-strong">
-            Full scorecard →
-          </Link>
-        }
+        right={scorecardLink}
       />
       <Card className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_260px] lg:gap-10">
         <div className="min-w-0">
@@ -65,10 +126,26 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
             $1 from {date(m.start)} would be <span className="num text-text">${end[1].toFixed(2)}</span> by {date(end[0])}, against{" "}
             <span className="num text-text">${end[2].toFixed(2)}</span> in SPY.
           </p>
+          {(cov != null || cash > 0) && (
+            <p className="text-[12px] leading-relaxed text-muted">
+              {cov != null && (
+                <>
+                  <ScoreTerm term="price coverage">Price coverage</ScoreTerm> <span className="num text-text">{pct(cov, 0)}</span>.
+                </>
+              )}
+              {cash > 0 && status && (
+                <>
+                  {" "}
+                  <span className="num">{cash}</span> of <span className="num">{status.periods}</span> filings could not be copied; the copy
+                  sat <ScoreTerm term="in cash">in cash</ScoreTerm> until the next one (the flat stretches).
+                </>
+              )}
+            </p>
+          )}
         </div>
       </Card>
       <p className="mt-3 text-[12px] text-muted">
-        Historical and hypothetical: equal-weighted top 10 stocks from each original filing, long positions only, ignoring costs, taxes, shorts and cash. Past results say nothing about the future. Not investment advice.
+        Historical and hypothetical: equal-weighted top 10 stocks from each original filing, long positions only, ignoring costs, taxes, shorts and the fund&apos;s own cash. Past results say nothing about the future. Not investment advice.
       </p>
     </section>
   );

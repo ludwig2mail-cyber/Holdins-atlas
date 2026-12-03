@@ -509,3 +509,17 @@ def test_ui_describe_says_exit_and_small_weights_plainly():
     new = {"value_delta": 5e8, "shares_before": 0, "shares_delta": 10, "shares_after": 10, "weight_after": 0.042, "change_type": "NEW"}
     assert describe("F", new, "INTC") == "F opened a new $500M position in INTC, now 4.2% of the portfolio."
     assert "0% of the portfolio" not in describe("F", {**new, "weight_after": 0.0}, "INTC")
+
+
+def test_ui_pretty_drops_filer_suffix_and_describe_never_rounds_to_extremes():
+    from atlas.export import describe, pretty
+    assert pretty("AMERICAN TOWER CORP /MA/") == "American Tower Corp"
+    assert pretty("CANADIAN PACIFIC KANSAS CITY LTD/CN") == "Canadian Pacific Kansas City Ltd"
+    assert pretty("GENMAB A/S") == "Genmab A/S"  # a legal form, not a filer suffix
+    assert pretty("ELMET GROUP CO (THE)") == "Elmet Group Co (The)"
+    cut = {"value_delta": -1e9, "shares_before": 1000, "shares_delta": -996, "shares_after": 4, "weight_after": 0.0002,
+           "change_type": "TRIM"}
+    assert "(−99% shares)" in describe("F", cut, "VZ")  # 99.6% cut with shares left is not '−100%'
+    add = {**cut, "value_delta": 1e6, "shares_delta": 2, "change_type": "ADD", "weight_after": 0.03}
+    assert describe("F", add, "VZ") == "F added $1M to VZ (under 1% more shares), now 3% of the portfolio."
+    assert pretty("DUKE ENERGY CORP NEW") == "Duke Energy Corp" and pretty("NEW YORK TIMES CO") == "New York Times Co"

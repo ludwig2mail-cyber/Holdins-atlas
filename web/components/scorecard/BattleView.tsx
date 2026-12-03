@@ -10,7 +10,8 @@ import { useReducedMotion, useTheme } from "@/lib/state";
 import type { Fund, ScoreRow } from "@/lib/types";
 import { Card, EmptyState, FundAvatar, Skeleton, Term, cx } from "../ui";
 import { FundSelect, HonestyNote, MethodToggle, setMethod, useMethod } from "./controls";
-import { METHOD_LABEL, START_CASH, alignMatchup, bestByCagr, curveOf, dollars, multiple, type Matchup, type Method } from "./util";
+import { ScoreTerm } from "./ScoreTerm";
+import { METHOD_LABEL, START_CASH, alignMatchup, bestByCagr, curveOf, dollars, cashPeriods, isScored, multiple, reasonText, shortOfPrices, type Matchup, type Method } from "./util";
 
 const RaceChart = dynamic(() => import("./RaceChart"), {
   ssr: false,
@@ -20,17 +21,35 @@ const RaceChart = dynamic(() => import("./RaceChart"), {
 // Mirrors the categorical slots in charts/EChart readColors (series[0], series[1]) for swatches outside the canvas.
 const SWATCH = { dark: ["#4d8dff", "#e76624"], light: ["#2563eb", "#f47230"] };
 
+/** The opening pair: two scored funds when possible (an unscored fund can still be picked by hand or by link). */
 function defaults(rows: ScoreRow[]): [string, string] {
-  const has = (s: string) => rows.some((r) => r.slug === s);
-  const best = bestByCagr(rows, "equal")?.slug ?? rows[0]?.slug ?? "";
+  const pool = rows.filter(isScored).length >= 2 ? rows.filter(isScored) : rows;
+  const has = (s: string) => pool.some((r) => r.slug === s);
+  const best = bestByCagr(pool, "equal")?.slug ?? pool[0]?.slug ?? "";
   const a = has("berkshire-hathaway") ? "berkshire-hathaway" : best;
-  const b = has("pershing-square") && a !== "pershing-square" ? "pershing-square" : rows.find((r) => r.slug !== a)?.slug ?? a;
+  const b = has("pershing-square") && a !== "pershing-square" ? "pershing-square" : pool.find((r) => r.slug !== a)?.slug ?? a;
   return [a, b];
+}
+
+/** Shown above a race whose curve exists although a side is unscored (not the case in today's export): no winner is declared. */
+function UnscoredNote({ rows }: { rows: ScoreRow[] }) {
+  return (
+    <div className="rounded-[12px] border border-border bg-surface-2 px-4 py-3 text-[13px] leading-relaxed text-muted">
+      {rows.map((r) => (
+        <p key={r.slug}>
+          <span className="font-medium text-text">{r.name}</span> is{" "}
+          {shortOfPrices(r) ? <ScoreTerm term="not scored">not scored</ScoreTerm> : "not scored"}.{" "}
+          {reasonText(r.reason)}
+        </p>
+      ))}
+      <p className="mt-1">The race below is shown for interest only. No winner is declared on data this incomplete.</p>
+    </div>
+  );
 }
 
 type Side = { key: "a" | "b" | "spy"; name: string; color: string; final: number; cagr: number; mdd: number; slug?: string; initials?: string };
 
-function Result({ mu, sides }: { mu: Matchup; sides: Side[] }) {
+function Result({ mu, sides, fair, cash }: { mu: Matchup; sides: Side[]; fair: boolean; cash: string | null }) {
   const [x, y, spy] = sides;
   const win = x.final >= y.final ? x : y;
   const lose = win === x ? y : x;
@@ -41,6 +60,15 @@ function Result({ mu, sides }: { mu: Matchup; sides: Side[] }) {
     "Neither copy beat SPY over this stretch.";
   return (
     <Card className="p-5 sm:p-6">
+      {!fair ? (
+        <div>
+          <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Race finished</div>
+          <div className="mt-1 text-[24px] font-semibold tracking-[-0.02em] text-text sm:text-[28px]">No winner declared</div>
+          <p className="mt-2 max-w-2xl text-[13px] text-muted">
+            At least one of these funds is not scored, so too few of its largest holdings had a price for the result to mean much.
+          </p>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
         <div className="flex min-w-0 items-center gap-4">
           <FundAvatar initials={win.initials ?? ""} size={48} />
@@ -60,10 +88,11 @@ function Result({ mu, sides }: { mu: Matchup; sides: Side[] }) {
           </div>
         </div>
       </div>
+      )}
 
       <div className="mt-6 grid gap-px overflow-hidden rounded-[12px] border border-border bg-border sm:grid-cols-3">
         {sides.map((s) => (
-          <div key={s.key} className={cx("min-w-0 px-4 py-4 sm:px-5", s === win ? "bg-surface-2" : "bg-surface")}>
+          <div key={s.key} className={cx("min-w-0 px-4 py-4 sm:px-5", fair && s === win ? "bg-surface-2" : "bg-surface")}>
             <div className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
               <span aria-hidden className={cx("h-[3px] w-3 shrink-0 rounded-full", s.key === "spy" && "opacity-70")} style={{ background: s.color }} />
               <span className="truncate">{s.name}</span>
@@ -78,7 +107,8 @@ function Result({ mu, sides }: { mu: Matchup; sides: Side[] }) {
         ))}
       </div>
       <p className="mt-4 text-[13px] text-muted">
-        {spyLine} Over <span className="num">{mu.years.toFixed(1)}</span> years, with both curves rebased to $10,000 on the later of their two start dates.
+        {fair ? `${spyLine} ` : ""}Over <span className="num">{mu.years.toFixed(1)}</span> years, with both curves rebased to $10,000 on the later of their two start dates.
+        {cash && <> {cash}</>}
       </p>
     </Card>
   );
@@ -117,12 +147,14 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
     u.searchParams.set("b", nb);
     window.history.replaceState(null, "", u.pathname + u.search);
   };
+  // Random matchups only draw scored funds: a random pick should always produce a real race.
+  const pool = useMemo(() => (rows.filter(isScored).length >= 2 ? rows.filter(isScored) : rows), [rows]);
   const random = () => {
-    if (rows.length < 2) return;
-    const i = Math.floor(Math.random() * rows.length);
-    let j = Math.floor(Math.random() * (rows.length - 1));
+    if (pool.length < 2) return;
+    const i = Math.floor(Math.random() * pool.length);
+    let j = Math.floor(Math.random() * (pool.length - 1));
     if (j >= i) j++;
-    choose(rows[i].slug, rows[j].slug);
+    choose(pool[i].slug, pool[j].slug);
   };
   const changeMethod = (m: Method) => {
     setMethod(m);
@@ -138,6 +170,8 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
   const ra = rows.find((r) => r.slug === a);
   const rb = rows.find((r) => r.slug === b);
   const sw = SWATCH[theme];
+  const unscored = [ra, rb].filter((r): r is ScoreRow => !!r && !isScored(r));
+  const fair = unscored.length === 0;
 
   const sides: Side[] | null = mu && ra && rb
     ? [
@@ -146,7 +180,13 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
       { key: "spy", name: "SPY", color: "var(--muted)", final: mu.final.spy, cagr: mu.cagr.spy, mdd: mu.mdd.spy },
     ]
     : null;
-  const winner = sides ? (sides[0].final >= sides[1].final ? sides[0] : sides[1]) : null;
+  // Cash stretches flatten a copy's line; say so, so a winner is read with that in mind.
+  const cashNote =
+    [ra, rb]
+      .filter((r): r is ScoreRow => !!r && cashPeriods(r) > 0)
+      .map((r) => `${r.name}'s copy sat in cash after ${cashPeriods(r)} of its ${r.periods} filings (the flat stretches), when too little of its top 10 had a price.`)
+      .join(" ") || null;
+  const winner = sides && fair ? (sides[0].final >= sides[1].final ? sides[0] : sides[1]) : null;
   const racing = run > 0 && !done;
   const failed = !ready && !!(ea || eb);
 
@@ -189,9 +229,27 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
           </button>
         </div>
 
+        {unscored.length > 0 && mu && (
+          <div className="mt-6">
+            <UnscoredNote rows={unscored} />
+          </div>
+        )}
+
         <div className="mt-8">
           {failed ? (
             <EmptyState title="Couldn't load this matchup">The weekly copycat curves did not load. Try again in a moment.</EmptyState>
+          ) : ready && !mu && !fair ? (
+            <EmptyState title={`Nothing to race: ${unscored.map((r) => r.name).join(" and ")} ${unscored.length > 1 ? "are" : "is"} not scored`}>
+              {unscored.map((r) => (
+                <span key={r.slug} className="block">
+                  {unscored.length > 1 && <>{r.name}: </>}
+                  {reasonText(r.reason)}
+                </span>
+              ))}
+              <span className="mt-2 block">
+                Without enough prices there is no copycat curve to race and no winner to declare. Pick a scored fund instead.
+              </span>
+            </EmptyState>
           ) : ready && !mu ? (
             <EmptyState title="No copycat history for this pair">One of these funds has no {METHOD_LABEL[method].toLowerCase()} curve yet. Try another matchup.</EmptyState>
           ) : shown ? (
@@ -205,7 +263,11 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
       </Card>
 
       <p className="sr-only" aria-live="polite">
-        {done && winner && sides ? `${winner.name} wins with ${multiple(winner.final)}, ${pct(winner.cagr)} a year. SPY returned ${multiple(sides[2].final)}.` : ""}
+        {done && sides
+          ? winner
+            ? `${winner.name} wins with ${multiple(winner.final)}, ${pct(winner.cagr)} a year. SPY returned ${multiple(sides[2].final)}.`
+            : `Race finished. No winner declared: ${unscored.map((r) => r.name).join(" and ")} ${unscored.length > 1 ? "are" : "is"} not scored.`
+          : ""}
       </p>
 
       <div className="mt-4">
@@ -218,14 +280,15 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
               exit={{ opacity: 0, transition: { duration: 0.12, ease: [0.23, 1, 0.32, 1] } }}
               style={{ transformOrigin: "50% 0%" }}
             >
-              <Result mu={mu} sides={sides} />
+              <Result mu={mu} sides={sides} fair={fair} cash={cashNote} />
             </motion.div>
           ) : null}
         </AnimatePresence>
       </div>
       <HonestyNote className="mt-4" />
       <p className="mt-2 max-w-3xl text-[12px] leading-relaxed text-muted">
-        Each copy holds the fund&apos;s top 10 common stocks, bought at the close of the next trading day after every 13F filing.
+        Each copy holds the fund&apos;s 10 largest share positions, bought at the close of the next trading day after every 13F filing,
+        and holds cash after a filing whose top 10 is less than 80% priced. Only scored funds are drawn for a random matchup.
         See every fund ranked on the <Link href="/scorecard/" className="text-text underline decoration-border-strong underline-offset-4 hover:decoration-text">Copycat Scorecard</Link>.
       </p>
     </>

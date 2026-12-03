@@ -1,5 +1,6 @@
 // Client-side recomputation of the consensus rows under the board's filters.
 // Every figure is derived from the exported rows (data/quarter/{q}.json); nothing is invented.
+import { useSyncExternalStore } from "react";
 import type { ConsensusRow, FundIndexEntry, Style } from "@/lib/types";
 
 export interface Filters {
@@ -17,8 +18,46 @@ export const MIN_FUNDS = 2;
 export const MAX_FUNDS = 10;
 /** The table renders this many rows at a time ("Show more" adds another page). */
 export const TABLE_PAGE = 50;
-/** The bubble chart plots at most this many stocks (the broadest under the current filters). */
+/** The bubble chart plots at most this many stocks (the broadest under the current filters); fewer on phones. */
 export const CHART_MAX = 150;
+export const CHART_MAX_PHONE = 60;
+/** Below this many whole buyer-count groups, the chart fills up to its cap from the next group by $ added. */
+const CHART_MIN = 20;
+
+/** What the bubble chart plots. `cut` is the buyer count of a group that is only partly plotted (null when every
+ *  plotted column is complete); `from` is the smallest buyer count plotted. */
+export interface ChartCut { plotted: Derived[]; cut: number | null; from: number }
+
+/** The broadest rows, in whole buyer-count columns where possible, so no column on the chart silently shows only
+ *  part of its stocks. Rows are ranked by buyers then $ added, so a partial column keeps its largest $ added. */
+export function chartCut(rows: Derived[], cap: number): ChartCut {
+  if (rows.length <= cap) return { plotted: rows, cut: null, from: rows.at(-1)?.buyers ?? 0 };
+  let whole = 0;
+  for (let i = 0; i < rows.length && i <= cap; i++) {
+    if (i === rows.length - 1 || rows[i + 1].buyers !== rows[i].buyers) {
+      if (i + 1 > cap) break;
+      whole = i + 1;
+    }
+  }
+  if (whole >= CHART_MIN) return { plotted: rows.slice(0, whole), cut: null, from: rows[whole - 1].buyers };
+  const plotted = rows.slice(0, cap);
+  const last = plotted[plotted.length - 1].buyers;
+  return { plotted, cut: rows[cap].buyers === last ? last : null, from: last };
+}
+
+const PHONE = "(max-width: 639px)";
+/** True below the `sm` breakpoint. The server render (and first client render) assume a wide screen. */
+export function usePhone(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia(PHONE);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(PHONE).matches,
+    () => false,
+  );
+}
 
 export type Buyer = ConsensusRow["by"][number];
 export type Seller = ConsensusRow["sb"][number];

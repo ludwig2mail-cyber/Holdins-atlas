@@ -21,22 +21,42 @@ log = logging.getLogger("atlas.export")
 KEEP_UPPER = {"LLC", "LP", "ETF", "PLC", "NV", "SA", "AG", "ADR", "REIT", "II", "III", "IV", "USA", "US", "SE",
               "AB", "ASA", "N.V.", "S.A.", "L.P.", "AI", "IT", "CL", "SPDR", "TR", "BHD", "SPA", "AS", "NA",
               # short company acronyms that read wrong title-cased ('Sk Hynix', 'Asml')
-              "SK", "LG", "ASML", "NXP", "AMC", "UK"}
+              "SK", "LG", "ASML", "NXP", "AMC", "UK",
+              "BP", "CRH", "HP", "IBM", "AMD", "CVS", "UBS", "HSBC", "BHP", "KKR", "TPG", "CSX", "PPG", "NRG", "ADT", "ABB"}
+
+
+# An EDGAR filer suffix after the name ('CORP /DE/', 'LTD/CN', 'INC /NEW'): a state or disambiguator, not part of the name.
+# A single letter before the slash is a legal form instead ('A/S') and stays.
+_FILER_SUFFIX = re.compile(r"\s*/[A-Z]{0,5}/?\s*$")
+# The same marker without a slash, after a company form ('DUKE ENERGY CORP NEW', 'RAMBUS INC DEL').
+_FORM_SUFFIX = re.compile(r"\b(INC|CORP|CO|LTD|PLC|HLDGS|HOLDINGS|GROUP|TR|LP|LLC)(\.?)\s+(NEW|DEL)$")
 
 
 def pretty(name: str | None) -> str:
     """Title-case an all-caps issuer name for display ('SK HYNIX INC' -> 'SK Hynix Inc'). A name that already has
     mixed case is the issuer's own spelling and stays as written; so do tokens with '&' or digits ('S&P', '3M') and
-    short acronyms in KEEP_UPPER. Hyphenated words are capitalised part by part ('COCA-COLA' -> 'Coca-Cola')."""
+    short acronyms in KEEP_UPPER. Words are capitalised part by part across '-' and '/' ('COCA-COLA' -> 'Coca-Cola'),
+    and a trailing EDGAR filer suffix ('/DE/', 'INC NEW') is dropped."""
     if not name:
         return ""
     if name != name.upper():
         return name
+    name = name.strip()
+    for _ in range(2):
+        m = _FILER_SUFFIX.search(name)
+        if not m or re.search(r"(^|\s)[A-Z]$", name[:m.start()]) or not name[:m.start()].strip():
+            break
+        name = name[:m.start()]
+    name = _FORM_SUFFIX.sub(r"\1\2", name)
+
+    def cap(part: str) -> str:
+        # first letter up, the rest down, skipping leading punctuation ('(THE)' -> '(The)', "DICK'S" -> "Dick's")
+        return re.sub(r"[A-Za-z]", lambda m: m.group(0).upper(), part.lower(), count=1)
 
     def word(w: str) -> str:
         if "&" in w or any(c.isdigit() for c in w) or w in KEEP_UPPER or w.strip(",.;:()'\"") in KEEP_UPPER:
             return w
-        return "-".join(part.capitalize() for part in w.split("-"))
+        return "/".join("-".join(cap(p) for p in seg.split("-")) for seg in w.split("/"))
 
     return " ".join(word(w) for w in name.split())
 
@@ -188,14 +208,16 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
         fq[r["fund_slug"]][r["quarter"]] = r
 
     # ---------- stock universe ----------
+    # A stock gets a page when it matters to someone: >= 0.1% of the book at 3+ funds in one of the last 8 quarters,
+    # or a top-10 holding of any fund in any quarter. (Quant books hold thousands of names at tiny weights.)
     pos_latest8 = con.execute(f"""
         SELECT k, MAX(n) FROM (SELECT norm_key(sec_key) k, quarter, COUNT(DISTINCT fund_slug) n FROM positions
-        WHERE put_call IS NULL AND ticker IS NOT NULL AND quarter >= ? GROUP BY 1, 2) GROUP BY 1""",
+        WHERE put_call IS NULL AND ticker IS NOT NULL AND quarter >= ? AND weight >= 0.001 GROUP BY 1, 2) GROUP BY 1""",
                               (quarters[max(0, len(quarters) - 8)],)).fetchall()
     universe = {r[0] for r in pos_latest8 if r[1] >= 3}
     for r in con.execute("""SELECT fund_slug, quarter, sec_key FROM (
             SELECT fund_slug, quarter, norm_key(sec_key) sec_key, ROW_NUMBER() OVER (PARTITION BY fund_slug, quarter ORDER BY value_usd DESC) rk
-            FROM positions WHERE put_call IS NULL AND ticker IS NOT NULL) WHERE rk <= 25"""):
+            FROM positions WHERE put_call IS NULL AND ticker IS NOT NULL) WHERE rk <= 10"""):
         universe.add(r[2])
     stock_slug = {k: slugify_ticker(k) for k in universe}
 
@@ -460,6 +482,10 @@ def describe(fund: str, c: dict, sec: str) -> str:
     if ct == "NEW":
         return f"{fund} opened a new {v} position in {sec}{now}."
     pct = abs(c["shares_delta"] / c["shares_before"]) * 100 if c["shares_before"] else 0
+    # whole percents, but never '+0%' for a sliver or '−100%' for a cut that still leaves shares
+    share = f"{min(pct, 99.4) if ct == 'TRIM' else pct:.0f}%"
     if ct == "ADD":
-        return f"{fund} added {v} to {sec} (+{pct:.0f}% shares){now}."
-    return f"{fund} cut {sec} by {v} (−{pct:.0f}% shares){now}."
+        shares = "under 1% more shares" if pct < 0.5 else f"+{share} shares"
+        return f"{fund} added {v} to {sec} ({shares}){now}."
+    shares = "under 1% fewer shares" if pct < 0.5 else f"−{share} shares"
+    return f"{fund} cut {sec} by {v} ({shares}){now}."

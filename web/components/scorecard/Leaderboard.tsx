@@ -7,14 +7,23 @@ import type { ScoreRow } from "@/lib/types";
 import { Card, EmptyState, FundAvatar, Term, cx } from "../ui";
 import { MethodToggle } from "./controls";
 import { ScoreTerm } from "./ScoreTerm";
-import { BEST_DESC, COVERAGE_MIN, SCORABLE_MIN, SORT_LABEL, excessOf, reasonText, sortRows, splitScored, totalPct, type Method, type SortKey } from "./util";
+import { BEST_DESC, COVERAGE_MIN, SCORABLE_MIN, SORT_LABEL, cashPeriods, excessOf, reasonText, shortOfPrices, sortRows, splitScored, totalPct, type Method, type SortKey } from "./util";
 
 function Coverage({ r, className }: { r: ScoreRow; className?: string }) {
   const c = r.coverage ?? r.equal?.coverage ?? r.value?.coverage;
   if (c == null) return null;
+  const cash = cashPeriods(r);
   return (
     <span className={cx("block text-[12px] text-muted", className)}>
       Price coverage <span className="num">{pct(c, 0)}</span>
+      {cash > 0 && (
+        <>
+          {" "}
+          <span className="whitespace-nowrap">
+            · <span className="num">{cash}</span> of <span className="num">{r.periods}</span> in cash
+          </span>
+        </>
+      )}
     </span>
   );
 }
@@ -31,26 +40,31 @@ function NotScored({ rows }: { rows: ScoreRow[] }) {
         <span className="num">{rows.length}</span> {rows.length === 1 ? "fund is" : "funds are"} left out of the ranking. A fund is
         ranked only if at least <span className="num">{pct(SCORABLE_MIN, 0)}</span> of its filings had{" "}
         <span className="num">{pct(COVERAGE_MIN, 0)}</span> or more of their top-10 value priced on the copy date; otherwise a result
-        would mostly measure missing prices. Listed alphabetically, not by performance.
+        would mostly measure missing prices. &ldquo;Copyable&rdquo; means at least <span className="num">{pct(COVERAGE_MIN, 0)}</span> of
+        that filing&apos;s top-10 value was priced. Listed alphabetically, not by performance.
       </p>
       <ul className="mt-6 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((r) => (
-          <li key={r.slug} className="flex min-w-0 gap-3 border-t border-border py-4">
+          <li key={r.slug} className="flex min-w-0 items-start gap-3 border-t border-border py-3">
             <FundAvatar initials={r.initials} size={28} className="mt-0.5 shrink-0 opacity-80" />
             <div className="min-w-0 flex-1">
-              <div className="flex items-baseline justify-between gap-3">
-                <Link href={`/fund/${r.slug}/`} className="min-w-0 truncate text-[14px] font-medium text-text hover:underline hover:underline-offset-4">
-                  {r.name}
-                </Link>
-                {r.coverage != null && (
-                  <span className="shrink-0 text-[12px] text-muted">
-                    <span className="sr-only">Price coverage </span>
-                    <span className="num">{pct(r.coverage, 0)}</span>
-                    <span aria-hidden> priced</span>
-                  </span>
+              <Link href={`/fund/${r.slug}/`} className="block truncate text-[14px] font-medium text-text hover:underline hover:underline-offset-4">
+                {r.name}
+              </Link>
+              <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
+                {shortOfPrices(r) ? (
+                  <>
+                    <span className="num">{r.scorablePeriods ?? 0}</span> of <span className="num">{r.periods}</span> filings copyable
+                    {r.coverage != null && (
+                      <>
+                        {" "}· price coverage <span className="num">{pct(r.coverage, 0)}</span>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  reasonText(r.reason)
                 )}
-              </div>
-              <p className="mt-1 text-[12px] leading-relaxed text-muted">{reasonText(r.reason)}</p>
+              </p>
             </div>
           </li>
         ))}
@@ -248,7 +262,9 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
         Excess = copycat <Term term="CAGR">CAGR</Term> minus SPY&apos;s over the same dates. Max <Term term="drawdown">drawdown</Term> and{" "}
         <Term term="volatility">volatility</Term> are measured on weekly values; <Term term="hit rate">hit rate</Term> counts the
         filing-to-filing periods the copy could follow. <ScoreTerm term="price coverage">Price coverage</ScoreTerm> is the average
-        share of each filing&apos;s top-10 value that had a price on the copy date.
+        share of each filing&apos;s top-10 value that had a price on the copy date; after a filing below{" "}
+        <span className="num">{pct(COVERAGE_MIN, 0)}</span> the copy sits <ScoreTerm term="in cash">in cash</ScoreTerm> (no return)
+        until the next one, which can flatten its line and its CAGR.
       </p>
       </>
       )}

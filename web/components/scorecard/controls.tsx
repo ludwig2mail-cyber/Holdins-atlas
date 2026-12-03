@@ -99,7 +99,9 @@ export function HonestyNote({ className }: { className?: string }) {
   return (
     <p className={cx("max-w-3xl text-[12px] leading-relaxed text-muted", className)}>
       <span className="font-medium text-text">Past results. Hypothetical:</span> ignores trading costs, taxes and timing within the day.{" "}
-      <Term term="13F">13F</Term> shows long positions only (no shorts, cash or bonds). Not investment advice.
+      <Term term="13F">13F</Term> shows long positions only (no shorts, cash or bonds). Stocks that were later delisted often have no
+      price here, so a copy skips filings it cannot price (holding cash instead) and funds with too few priced filings are not scored.
+      Not investment advice.
     </p>
   );
 }

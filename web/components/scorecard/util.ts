@@ -50,6 +50,16 @@ export function reasonText(reason: string | null | undefined): string {
   return r[0].toUpperCase() + r.slice(1) + (/[.!?]$/.test(r) ? "" : ".");
 }
 
+/** Filings a fund needs to be copyable to be ranked (the pipeline checks scorable / total >= SCORABLE_MIN). */
+export function neededPeriods(periods: number): number {
+  return Math.ceil(periods * SCORABLE_MIN - 1e-9);
+}
+
+/** True when a fund is unscored because too few filings could be priced (the usual case), not for another reason. */
+export function shortOfPrices(s: { scorablePeriods?: number; periods?: number } | null | undefined): boolean {
+  return !!s && !!s.periods && (s.scorablePeriods ?? 0) < neededPeriods(s.periods);
+}
+
 /** Filings the copycat could not follow (it sat in cash instead). */
 export function cashPeriods(s: { scorablePeriods?: number; periods?: number } | null | undefined): number {
   return s && s.periods != null && s.scorablePeriods != null ? Math.max(0, s.periods - s.scorablePeriods) : 0;
