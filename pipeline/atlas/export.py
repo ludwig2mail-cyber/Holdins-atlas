@@ -17,6 +17,7 @@ from .config import WEB_DATA, Fund
 from .edgar import filing_deadline, quarter_end
 
 log = logging.getLogger("atlas.export")
+CONSENSUS_FULL = 300  # broadest consensus rows exported with full per-fund detail
 
 KEEP_UPPER = {"LLC", "LP", "ETF", "PLC", "NV", "SA", "AG", "ADR", "REIT", "II", "III", "IV", "USA", "US", "SE",
               "AB", "ASA", "N.V.", "S.A.", "L.P.", "AI", "IT", "CL", "SPDR", "TR", "BHD", "SPA", "AS", "NA"}
@@ -35,6 +36,68 @@ def pretty(name: str | None) -> str:
 
 def slugify_ticker(t: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-")
+
+
+def clean_ticker(t: str | None) -> str | None:
+    """Drop OpenFIGI marker characters ('QRVO*') and spaces so a ticker matches its prices and pages."""
+    return re.sub(r"[\s*]+", "", t) or None if t else None
+
+
+def norm_key(key: str) -> str:
+    return key if key.startswith("CUSIP:") else clean_ticker(key) or key
+
+
+CHANGE_SUMS = ("shares_before", "shares_after", "shares_delta", "value_before", "value_after", "value_delta",
+               "weight_before", "weight_after")
+
+
+def merge_changes(rows) -> dict[tuple[str, str, str], dict]:
+    """One change per (fund, quarter, sec_key). Build keys changes by share type as well, so one security can have
+    several rows (SH and PRN lines, an SH/PRN switch); a fund must count once and their deltas add up."""
+    out: dict[tuple[str, str, str], dict] = {}
+    types: dict[tuple[str, str, str], set] = defaultdict(set)
+    for r in rows:
+        k = (r["fund_slug"], r["quarter"], norm_key(r["sec_key"]))
+        types[k].add(r["change_type"])
+        if k not in out:
+            out[k] = {**dict(r), "sec_key": k[2]}
+            continue
+        m = out[k]
+        for f in CHANGE_SUMS:
+            m[f] = (m[f] or 0) + (r[f] or 0)
+        vd = m["value_delta"]
+        m["change_type"] = ("NEW" if not m["shares_before"] else "EXIT" if not m["shares_after"]
+                            else "HOLD" if types[k] == {"HOLD"} or not vd else "ADD" if vd > 0 else "TRIM")
+    return out
+
+
+def merge_positions(rows) -> list[dict]:
+    """Stock positions summed per (fund, quarter, sec_key), largest first. Values and weights add up; the share
+    count comes from the SH lines when there are any (a PRN line's principal amount is not a share count)."""
+    out: dict[tuple[str, str, str], dict] = {}
+    for r in rows:
+        k = (r["fund_slug"], r["quarter"], norm_key(r["sec_key"]))
+        sh = r["shares"] or 0
+        if k in out:
+            m = out[k]
+            if r["share_type"] == m["share_type"]:
+                m["shares"] += sh
+            elif r["share_type"] == "SH":
+                m["shares"], m["share_type"] = sh, "SH"
+            m["value_usd"] += r["value_usd"] or 0
+            m["weight"] = (m["weight"] or 0) + (r["weight"] or 0)
+        else:
+            out[k] = {**dict(r), "sec_key": k[2], "shares": sh, "value_usd": r["value_usd"] or 0}
+    return sorted(out.values(), key=lambda p: -p["value_usd"])
+
+
+def consensus_board(consensus: list[dict], full: int = CONSENSUS_FULL) -> list[dict]:
+    """Every row with 2+ buyers (ranked), so the board's style / sector / new-only filters re-rank the full set.
+    Past the broadest `full` rows only what the board filters on is kept per fund (f, c, vd): no seller
+    list (the sellers count stays) and no weight-after, to keep the quarter file small."""
+    rows = [c for c in consensus if c["buyers"] >= 2]
+    return rows[:full] + [{**c, "by": [{"f": b["f"], "c": b["c"], "vd": b["vd"]} for b in c["by"]], "sb": []}
+                          for c in rows[full:]]
 
 
 def initials(name: str) -> str:
@@ -86,10 +149,12 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
     w = Writer()
     fmap = {f.slug: f for f in funds}
     secs = {r["cusip"]: dict(r) for r in con.execute("SELECT * FROM securities")}
+    con.create_function("norm_key", 1, norm_key, deterministic=True)
     by_ticker: dict[str, dict] = {}
     for s in secs.values():
-        if s["ticker"] and s["ticker"] not in by_ticker:
-            by_ticker[s["ticker"]] = s
+        t = clean_ticker(s["ticker"])
+        if t and t not in by_ticker:
+            by_ticker[t] = s
 
     etf_re = re.compile(r"\b(ETF|ISHARES|SPDR|PROSHARES|SELECT SECTOR|INVESCO QQQ|VANGUARD \w+ (FDS|FD|TR)|DIREXION)\b", re.I)
 
@@ -120,12 +185,12 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
 
     # ---------- stock universe ----------
     pos_latest8 = con.execute(f"""
-        SELECT sec_key, MAX(n) FROM (SELECT sec_key, quarter, COUNT(DISTINCT fund_slug) n FROM positions
+        SELECT k, MAX(n) FROM (SELECT norm_key(sec_key) k, quarter, COUNT(DISTINCT fund_slug) n FROM positions
         WHERE put_call IS NULL AND ticker IS NOT NULL AND quarter >= ? GROUP BY 1, 2) GROUP BY 1""",
                               (quarters[max(0, len(quarters) - 8)],)).fetchall()
     universe = {r[0] for r in pos_latest8 if r[1] >= 3}
     for r in con.execute("""SELECT fund_slug, quarter, sec_key FROM (
-            SELECT fund_slug, quarter, sec_key, ROW_NUMBER() OVER (PARTITION BY fund_slug, quarter ORDER BY value_usd DESC) rk
+            SELECT fund_slug, quarter, norm_key(sec_key) sec_key, ROW_NUMBER() OVER (PARTITION BY fund_slug, quarter ORDER BY value_usd DESC) rk
             FROM positions WHERE put_call IS NULL AND ticker IS NOT NULL) WHERE rk <= 25"""):
         universe.add(r[2])
     stock_slug = {k: slugify_ticker(k) for k in universe}
@@ -137,6 +202,12 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
     if con.execute("SELECT name FROM sqlite_master WHERE name='scores'").fetchone():
         for r in con.execute("SELECT * FROM scores"):
             scores[r["fund_slug"]][r["method"]] = {"metrics": json.loads(r["metrics"]), "curve": json.loads(r["curve"])}
+    score_status = {}
+    if con.execute("SELECT name FROM sqlite_master WHERE name='score_status'").fetchone():
+        for r in con.execute("SELECT fund_slug, info FROM score_status"):
+            i = json.loads(r[1])
+            score_status[r[0]] = {"scored": i["scored"], "reason": i["reason"], "coverage": r4(i["coverage"]),
+                                  "scorablePeriods": i["scorable_periods"], "periods": i["total_periods"]}
 
     funds_index = []
     game = []
@@ -148,17 +219,18 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
         fund_qs = sorted(qs)
         positions_by_q = defaultdict(list)
         for r in con.execute("SELECT * FROM positions WHERE fund_slug=?", (f.slug,)):
-            positions_by_q[r["quarter"]].append(dict(r))
+            positions_by_q[r["quarter"]].append({**dict(r), "sec_key": norm_key(r["sec_key"])})
         changes_by_q = defaultdict(dict)
-        for r in con.execute("SELECT * FROM quarter_changes WHERE fund_slug=?", (f.slug,)):
-            changes_by_q[r["quarter"]][r["sec_key"]] = dict(r)
+        for (_, q, k), c in merge_changes(con.execute("SELECT * FROM quarter_changes WHERE fund_slug=?", (f.slug,))).items():
+            changes_by_q[q][k] = c
 
         treemaps, sectors = {}, {}
         for q in fund_qs:
             stock = sorted([p for p in positions_by_q[q] if not p["put_call"]], key=lambda p: -p["value_usd"])
+            merged = merge_positions(stock)  # one tile per security even if it was filed as SH and PRN lines
             ch = changes_by_q.get(q, {})
             tiles = []
-            for p in stock[:30]:
+            for p in merged[:30]:
                 t, n, _ = sec_info(p["sec_key"], p["issuer"])
                 c = ch.get(p["sec_key"], {}).get("change_type") if ch else None
                 tiles.append({"k": p["sec_key"], "t": t, "s": stock_slug.get(p["sec_key"]), "n": n, "w": r4(p["weight"]), "v": r0(p["value_usd"]), "c": c})
@@ -202,7 +274,8 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
         # stacked area: latest top-10 weights across all quarters
         last_q = fund_qs[-1]
         top_keys = [t["k"] for t in treemaps[last_q][:10]]
-        weights_by_q = {q: {p["sec_key"]: p["weight"] or 0 for p in positions_by_q[q] if not p["put_call"]} for q in fund_qs}
+        weights_by_q = {q: {p["sec_key"]: p["weight"] or 0 for p in merge_positions(x for x in positions_by_q[q] if not x["put_call"])}
+                        for q in fund_qs}
         history = {
             "keys": top_keys,
             "labels": [sec_info(k)[0] or sec_info(k)[1][:14] for k in top_keys],
@@ -215,12 +288,15 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
             "nOptions": qs[q]["n_options"], "top10": r4(qs[q]["top10_weight"]), "turnover": r4(qs[q]["turnover"]),
             "cik": qs[q]["cik"], "accessions": qs[q]["accessions"].split(","),
         } for q in fund_qs]
-        sc = scores.get(f.slug, {})
+        status = score_status.get(f.slug)
+        # a fund with too few copyable filings gets no curve or metrics, only its coverage and the reason
+        sc = scores.get(f.slug, {}) if not status or status["scored"] else {}
         fund_obj = {
             "slug": f.slug, "name": f.name, "manager": f.manager, "style": f.style, "description": f.description,
             "cik": f.cik, "ciks": f.all_ciks, "initials": initials(f.name),
             "quarters": quarters_out, "treemaps": treemaps, "history": history, "sectors": sectors,
             "score": {m: {"metrics": v["metrics"], "curve": v["curve"]} for m, v in sc.items()} or None,
+            "scoreStatus": status,
         }
         w.write(f"fund/{f.slug}.json", fund_obj)
         lq = quarters_out[-1]
@@ -230,7 +306,7 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
             "q": {x["q"]: {"v": x["value"], "n": x["n"], "f": x["filedAt"], "t10": x["top10"], "to": x["turnover"]}
                   for x in quarters_out},
             "top": [t["t"] or t["n"] for t in treemaps[last_q][:3]],
-            "score": {m: v["metrics"] for m, v in sc.items()} or None,
+            "score": {m: v["metrics"] for m, v in sc.items()} or None, "scoreStatus": status,
         })
         for q in fund_qs[-12::3]:
             game.append({"slug": f.slug, "q": q, "tiles": [{"t": t["t"], "n": t["n"], "w": t["w"]} for t in treemaps[q][:10]]})
@@ -240,9 +316,10 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
     # ---------- per-quarter files ----------
     fund_names = {f.slug: f.name for f in funds}
     for q in quarters:
-        ch = [dict(r) for r in con.execute("SELECT * FROM quarter_changes WHERE quarter=?", (q,))]
+        ch = list(merge_changes(con.execute("SELECT * FROM quarter_changes WHERE quarter=?", (q,))).values())
         holders = defaultdict(set)
-        for r in con.execute("SELECT sec_key, fund_slug FROM positions WHERE quarter=? AND put_call IS NULL", (q,)):
+        for r in con.execute("""SELECT norm_key(sec_key), fund_slug FROM positions WHERE quarter=? AND put_call IS NULL
+                                AND (shares > 0 OR value_usd > 0)""", (q,)):
             holders[r[0]].add(r[1])
         per_key = defaultdict(lambda: {"buyers": [], "sellers": [], "added": 0.0, "sold": 0.0, "new": 0})
         for c in ch:
@@ -282,7 +359,7 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
         w.write(f"quarter/{q}.json", {
             "q": q, "periodEnd": quarter_end(q), "deadline": filing_deadline(q).isoformat(),
             "filed": len(filed), "totalValue": r0(sum(fq[s][q]["total_value"] for s in filed)),
-            "consensus": [c for c in consensus if c["buyers"] >= 2][:200],
+            "consensus": consensus_board(consensus),
             "mostBought": net[0] if net else None,
             "mostSold": net[-1] if net else None,
             "moves": {"new": move_list(("NEW",), False), "exits": move_list(("EXIT",), True),
@@ -290,14 +367,17 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
         })
 
     # ---------- per-stock files ----------
-    w_hold = defaultdict(lambda: defaultdict(list))
-    for r in con.execute(f"""SELECT sec_key, quarter, fund_slug, shares, value_usd, weight FROM positions
-                             WHERE put_call IS NULL AND sec_key IN ({",".join("?" * len(universe))})""", list(universe)):
-        w_hold[r[0]][r[1]].append(r)
+    pos_rows = defaultdict(lambda: defaultdict(list))
+    for r in con.execute(f"""SELECT * FROM positions WHERE put_call IS NULL
+                             AND norm_key(sec_key) IN ({",".join("?" * len(universe))})""", list(universe)):
+        pos_rows[norm_key(r["sec_key"])][r["quarter"]].append(r)
+    # w_hold[k][q] = one merged position per fund; ch_by[k][q][fund] = one merged change per fund
+    w_hold = {k: {q: [p for p in merge_positions(rows) if p["shares"] or p["value_usd"]] for q, rows in by_q.items()}
+              for k, by_q in pos_rows.items()}  # a zero-share line left in a filing is not a holder
     ch_by = defaultdict(lambda: defaultdict(dict))
-    for r in con.execute(f"""SELECT sec_key, quarter, fund_slug, change_type, shares_delta, value_delta, shares_before
-                             FROM quarter_changes WHERE sec_key IN ({",".join("?" * len(universe))})""", list(universe)):
-        ch_by[r[0]][r[1]][r[2]] = r
+    for (fund, q, k), c in merge_changes(con.execute(f"""SELECT * FROM quarter_changes
+                             WHERE norm_key(sec_key) IN ({",".join("?" * len(universe))})""", list(universe))).items():
+        ch_by[k][q][fund] = c
     search_stocks = []
     for k in sorted(universe):
         t, n, sector = sec_info(k)
@@ -306,22 +386,24 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
         weekly = [[d, round(p, 2)] for i, (d, p) in enumerate(prices) if i % 5 == 0 or i == len(prices) - 1]
         own, hold_q = [], {}
         for q in quarters:
-            rows = w_hold[k].get(q, [])
+            rows = w_hold.get(k, {}).get(q, [])
             chq = ch_by[k].get(q, {})
-            own.append({"q": q, "holders": len(rows), "shares": r0(sum(r[3] for r in rows)), "value": r0(sum(r[4] for r in rows)),
-                        "buyers": sum(1 for c in chq.values() if c[3] in ("NEW", "ADD")),
-                        "sellers": sum(1 for c in chq.values() if c[3] in ("TRIM", "EXIT")),
-                        "new": sum(1 for c in chq.values() if c[3] == "NEW"),
-                        "exits": sum(1 for c in chq.values() if c[3] == "EXIT")})
-            lst = [{"f": r[2], "sh": r0(r[3]), "v": r0(r[4]), "w": r4(r[5]),
-                    "c": chq.get(r[2], (None,) * 7)[3], "dsh": r0(chq[r[2]][4]) if r[2] in chq else None}
-                   for r in sorted(rows, key=lambda r: -r[4])]
-            lst += [{"f": c[2], "sh": 0, "v": 0, "w": 0, "c": "EXIT", "dsh": r0(c[4])} for c in chq.values() if c[3] == "EXIT"]
+            cts = [c["change_type"] for c in chq.values()]
+            own.append({"q": q, "holders": len(rows), "shares": r0(sum(r["shares"] for r in rows)),
+                        "value": r0(sum(r["value_usd"] for r in rows)),
+                        "buyers": sum(1 for c in cts if c in ("NEW", "ADD")), "sellers": sum(1 for c in cts if c in ("TRIM", "EXIT")),
+                        "new": cts.count("NEW"), "exits": cts.count("EXIT")})
+            lst = [{"f": r["fund_slug"], "sh": r0(r["shares"]), "v": r0(r["value_usd"]), "w": r4(r["weight"]),
+                    "c": chq[r["fund_slug"]]["change_type"] if r["fund_slug"] in chq else None,
+                    "dsh": r0(chq[r["fund_slug"]]["shares_delta"]) if r["fund_slug"] in chq else None} for r in rows]
+            held = {r["fund_slug"] for r in rows}
+            lst += [{"f": c["fund_slug"], "sh": 0, "v": 0, "w": 0, "c": "EXIT", "dsh": r0(c["shares_delta"])}
+                    for c in chq.values() if c["change_type"] == "EXIT" and c["fund_slug"] not in held]
             if lst:
                 hold_q[q] = lst
         w.write(f"stock/{stock_slug[k]}.json", {
             "slug": stock_slug[k], "t": t, "n": n, "sector": sector, "industry": s.get("industry"),
-            "cusips": sorted(c for c, x in secs.items() if x["ticker"] == k), "type": s.get("security_type"),
+            "cusips": sorted(c for c, x in secs.items() if clean_ticker(x["ticker"]) == k), "type": s.get("security_type"),
             "prices": weekly, "ownership": own, "holders": hold_q})
         search_stocks.append({"s": stock_slug[k], "t": t, "n": n, "h": own[-1]["holders"]})
 
@@ -338,8 +420,9 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
                                "url": f"https://www.sec.gov/Archives/edgar/data/{r['cik']}/{r['accession_no'].replace('-', '')}/"})
     w.write("latest-filings.json", latest_filings)
     w.write("scorecard.json", [{"slug": f["slug"], "name": f["name"], "style": f["style"], "initials": f["initials"],
-                                "equal": (f["score"] or {}).get("equal"), "value": (f["score"] or {}).get("value")}
-                               for f in funds_index if f["score"]])
+                                "equal": (f["score"] or {}).get("equal"), "value": (f["score"] or {}).get("value"),
+                                **(f["scoreStatus"] or {"scored": True})}
+                               for f in funds_index if f["score"] or f["scoreStatus"]])
     lat = [fq[s][latest] for s in fq if latest in fq[s]]
     w.write("meta.json", {
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),

@@ -91,6 +91,14 @@ def ingest(con: sqlite3.Connection, funds: list[Fund], workers: int = 6) -> None
 
 # --- amendments --------------------------------------------------------------
 
+def _key(r: dict) -> tuple:
+    return r["cusip"], r["put_call"], r["share_type"]
+
+
+def _same_shares(a: float, b: float) -> bool:
+    return abs(a - b) <= 0.001 * max(abs(a), abs(b))
+
+
 def apply_amendments(filings: list[dict], rows_of) -> tuple[list[dict], list[str], str | None]:
     """Effective holdings for one filer and one quarter.
 
@@ -98,7 +106,10 @@ def apply_amendments(filings: list[dict], rows_of) -> tuple[list[dict], list[str
     an original 13F-HR or a RESTATEMENT amendment replaces the holdings; a NEW HOLDINGS
     amendment adds rows (typically positions first kept confidential). Amendments that
     do not state their type are treated as a restatement when they are at least 80% the
-    size of what they amend, else as new holdings. Notices without a table are ignored.
+    size of what they amend, else as new holdings. Some filers mark a full re-filing as
+    NEW HOLDINGS: when most of its rows repeat the current holdings (shares within 0.1%)
+    it is a restatement. Otherwise rows that repeat a held row exactly are skipped, and
+    new keys or other lots of a held key are added. Notices without a table are ignored.
     Returns (rows, accessions used, filed_at of the first holdings report).
     """
     state: list[dict] | None = None
@@ -116,6 +127,13 @@ def apply_amendments(filings: list[dict], rows_of) -> tuple[list[dict], list[str
             kind = "ADD"
         else:
             kind = "REPLACE" if state is None or len(rows) >= 0.8 * len(state) else "ADD"
+        if kind == "ADD" and state is not None:
+            held = {_key(r): r["shares"] for r in state}
+            near = sum(_key(r) in held and _same_shares(held[_key(r)], r["shares"]) for r in rows)
+            if near >= 0.8 * max(len(rows), len(state)):
+                kind = "REPLACE"
+            else:
+                rows = [r for r in rows if held.get(_key(r)) != r["shares"]]
         if kind == "REPLACE" or state is None:
             state = [dict(r) for r in rows]
             used = [f["accession_no"]]
@@ -128,7 +146,8 @@ def apply_amendments(filings: list[dict], rows_of) -> tuple[list[dict], list[str
 
 
 def effective_portfolios(con: sqlite3.Connection, fund_slug: str) -> dict[str, dict]:
-    """quarter -> {rows, cik, accessions, first_filed_at, last_filed_at} after amendments and CIK chain resolution."""
+    """quarter -> {rows, cik, ciks, accessions, first_filed_at, last_filed_at, total} after amendments and CIK chain
+    resolution. `cik` is the CIK with the largest book; `ciks` lists every CIK whose filings were merged."""
     filings = [dict(r) for r in con.execute("SELECT * FROM filings WHERE fund_slug=?", (fund_slug,))]
     by_q: dict[str, dict[int, list[dict]]] = defaultdict(lambda: defaultdict(list))
     for f in filings:
@@ -141,16 +160,31 @@ def effective_portfolios(con: sqlite3.Connection, fund_slug: str) -> dict[str, d
 
     out = {}
     for q, per_cik in by_q.items():
-        best = None
+        books = []
         for cik, fs in per_cik.items():
             rows, used, first = apply_amendments(fs, rows_of)
-            if not rows:
-                continue
-            total = sum(r["value"] for r in rows)
-            if best is None or total > best["total"]:
+            if rows:
                 last = max(f["filed_at"] for f in fs if f["accession_no"] in used)
-                best = {"rows": rows, "cik": cik, "accessions": used, "first_filed_at": first,
-                        "last_filed_at": last, "total": total}
-        if best:
-            out[q] = best
+                books.append({"rows": rows, "cik": cik, "accessions": used, "first_filed_at": first,
+                              "last_filed_at": last, "total": sum(r["value"] for r in rows)})
+        if not books:
+            continue
+        # Several chain CIKs filing the same quarter: a placeholder (near-empty) book or one that
+        # largely repeats the largest is the same portfolio twice; anything else is a separate
+        # part of the fund's holdings and is merged.
+        books.sort(key=lambda b: -b["total"])
+        best, merged = books[0], [books[0]]
+        seen = {(r["cusip"], r["shares"]) for r in best["rows"]}
+        for b in books[1:]:
+            pairs = [(r["cusip"], r["shares"]) for r in b["rows"]]
+            if b["total"] < 0.01 * best["total"] or sum(p in seen for p in pairs) >= 0.5 * len(pairs):
+                continue
+            merged.append(b)
+            seen.update(pairs)
+        out[q] = {"rows": combine_rows([dict(r) for b in merged for r in b["rows"]]) if len(merged) > 1 else best["rows"],
+                  "cik": best["cik"], "ciks": [b["cik"] for b in merged],
+                  "accessions": [a for b in merged for a in b["accessions"]],
+                  "first_filed_at": min(b["first_filed_at"] for b in merged),
+                  "last_filed_at": max(b["last_filed_at"] for b in merged),
+                  "total": sum(b["total"] for b in merged)}
     return out
