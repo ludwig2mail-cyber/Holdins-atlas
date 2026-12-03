@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+/* ---------- Design tokens ----------
+   One accent (electric blue), green = buying, red = selling.
+   Dark is the default; light is opt-in via [data-theme="light"]. */
+:root {
+  --bg: #0b0d10;
+  --surface: #111418;
+  --surface-2: #161a20;
+  --surface-3: #1d222a;
+  --border: rgb(255 255 255 / 0.08);
+  --border-strong: rgb(255 255 255 / 0.14);
+  --text: #e8eaed;
+  --muted: #959ca7;      /* 7.0:1 on --bg */
+  --faint: #6b727d;      /* decorative only, never body text */
+  --accent: #4d8dff;
+  --accent-soft: rgb(77 141 255 / 0.14);
+  --buy: #19ad94;
+  --buy-soft: rgb(25 173 148 / 0.15);
+  --sell: #f05d4e;
+  --sell-soft: rgb(240 93 78 / 0.15);
+  --hold: #959ca7;
+  --focus: #7aa9ff;
+  --shadow-lift: 0 8px 24px -12px rgb(0 0 0 / 0.6);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #f1f1ee;
+  --surface-3: #e8e8e4;
+  --border: rgb(10 12 16 / 0.09);
+  --border-strong: rgb(10 12 16 / 0.16);
+  --text: #0e1116;
+  --muted: #555d68;      /* 6.6:1 on --bg */
+  --faint: #8a919b;
+  --accent: #2563eb;
+  --accent-soft: rgb(37 99 235 / 0.1);
+  --buy: #0a7d67;
+  --buy-soft: rgb(10 125 103 / 0.1);
+  --sell: #cf3a2a;
+  --sell-soft: rgb(207 58 42 / 0.1);
+  --hold: #555d68;
+  --focus: #2563eb;
+  --shadow-lift: 0 10px 24px -14px rgb(10 12 16 / 0.25);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-buy: var(--buy);
+  --color-buy-soft: var(--buy-soft);
+  --color-sell: var(--sell);
+  --color-sell-soft: var(--sell-soft);
+  --color-hold: var(--hold);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --radius-card: 14px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+  scrollbar-gutter: stable;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  min-height: 100dvh;
+}
+
+/* every figure lines up */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* Pressable elements confirm the press. */
+.press {
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.press:active {
+  transform: scale(0.97);
+}
+
+/* Cards lift on hover, pointer devices only. */
+.lift {
+  transition: transform 200ms var(--ease-out), border-color 200ms ease, box-shadow 200ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lift:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-lift);
+  }
+}
+
+/* Skeleton shimmer */
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: 8px;
+}
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+/* "New filing" badge pulse: a ring that expands and fades, never the badge itself */
+.pulse-dot { position: relative; }
+.pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 1px solid var(--buy);
+  animation: pulse-ring 2.4s var(--ease-out) infinite;
+}
+@keyframes pulse-ring {
+  0% { transform: scale(0.8); opacity: 0.9; }
+  70%, 100% { transform: scale(1.9); opacity: 0; }
+}
+
+/* Page entrance: fade + 8px rise, CSS so it stays smooth while the page loads */
+.page-enter {
+  animation: page-in 250ms var(--ease-out) both;
+}
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter { animation-name: fade-in; }
+  .lift:hover { transform: none; }
+  .press:active { transform: none; }
+  .pulse-dot::after { animation: none; display: none; }
+  .skeleton { animation: none; }
+}
+@keyframes fade-in { from { opacity: 0; } }
+
+/* Hide scrollbars on horizontal chip rows while keeping them scrollable */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

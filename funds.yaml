@@ -1,0 +1,313 @@
+# Curated managers tracked by Holdings Atlas.
+# Every CIK below was checked against EDGAR (data.sec.gov/submissions) on 2026-12-03:
+# the filer name matches and the CIK has 13F-HR filings.
+# `predecessor_ciks` are earlier EDGAR filers for the same manager (renamed or
+# reorganised entities). For a quarter filed by more than one CIK in the chain,
+# the filing with the larger reported total is used.
+#
+# style: value | activist | macro | quant | growth | multi-strategy
+
+funds:
+  - slug: berkshire-hathaway
+    name: Berkshire Hathaway
+    cik: 1067983
+    manager: Warren Buffett
+    style: value
+    description: 'Buffett''s conglomerate; a concentrated book of durable franchises held for decades.'
+
+  - slug: pershing-square
+    name: Pershing Square
+    cik: 2026053
+    predecessor_ciks: [1336528]
+    manager: Bill Ackman
+    style: activist
+    description: 'A handful of large, simple, predictable businesses, pushed to improve when needed.'
+
+  - slug: bridgewater
+    name: Bridgewater Associates
+    cik: 1350694
+    manager: Ray Dalio (founder)
+    style: macro
+    description: 'The largest macro fund; its 13F is mostly broad ETF and index-like equity exposure.'
+
+  - slug: scion
+    name: Scion Asset Management
+    cik: 1649339
+    manager: Michael Burry
+    style: value
+    description: 'Burry''s contrarian deep-value book; small, fast-changing, and frequently in options.'
+
+  - slug: appaloosa
+    name: Appaloosa
+    cik: 1656456
+    manager: David Tepper
+    style: value
+    description: 'Tepper''s opportunistic fund, known for big bets at turning points.'
+
+  - slug: baupost
+    name: Baupost Group
+    cik: 1061768
+    manager: Seth Klarman
+    style: value
+    description: 'Klarman''s margin-of-safety value investing; the 13F is a small slice of a cash-heavy fund.'
+
+  - slug: third-point
+    name: Third Point
+    cik: 1040273
+    manager: Dan Loeb
+    style: activist
+    description: 'Event-driven and activist positions, often with public letters to management.'
+
+  - slug: greenlight
+    name: Greenlight Capital
+    cik: 1489933
+    predecessor_ciks: [1079114]
+    manager: David Einhorn
+    style: value
+    description: 'Einhorn''s value long book (reported as DME Capital Management since 2024).'
+
+  - slug: tiger-global
+    name: Tiger Global Management
+    cik: 1167483
+    manager: Chase Coleman
+    style: growth
+    description: 'A tech-heavy growth investor spanning public and private markets.'
+
+  - slug: coatue
+    name: Coatue Management
+    cik: 1135730
+    manager: Philippe Laffont
+    style: growth
+    description: 'A technology-focused crossover fund with a large, active public book.'
+
+  - slug: duquesne
+    name: Duquesne Family Office
+    cik: 1536411
+    manager: Stanley Druckenmiller
+    style: macro
+    description: 'Druckenmiller''s family office; macro-driven, nimble, and often concentrated.'
+
+  - slug: lone-pine
+    name: Lone Pine Capital
+    cik: 1061165
+    manager: Stephen Mandel
+    style: growth
+    description: 'A Tiger Cub running a concentrated book of high-quality growth companies.'
+
+  - slug: viking
+    name: Viking Global Investors
+    cik: 1103804
+    manager: Andreas Halvorsen
+    style: growth
+    description: 'A Tiger Cub with a fundamental long/short approach across sectors.'
+
+  - slug: elliott
+    name: Elliott Investment Management
+    cik: 1791786
+    predecessor_ciks: [1048445]
+    manager: Paul Singer
+    style: activist
+    description: 'One of the largest activists, taking stakes to force strategic change.'
+
+  - slug: icahn
+    name: Carl Icahn
+    cik: 921669
+    manager: Carl Icahn
+    style: activist
+    description: 'Filed under Carl Icahn''s name; a few huge activist stakes, some held for years.'
+
+  - slug: renaissance
+    name: Renaissance Technologies
+    cik: 1037389
+    manager: Jim Simons (founder)
+    style: quant
+    description: 'The pioneering quant firm; thousands of positions chosen by statistical models.'
+
+  - slug: citadel
+    name: Citadel Advisors
+    cik: 1423053
+    manager: Ken Griffin
+    style: multi-strategy
+    description: 'A multi-strategy giant; a very large book with many options positions.'
+
+  - slug: soros
+    name: Soros Fund Management
+    cik: 1029160
+    manager: George Soros (founder)
+    style: macro
+    description: 'The Soros family office; macro roots with a broad mix of equity positions.'
+
+  - slug: himalaya
+    name: Himalaya Capital
+    cik: 1709323
+    manager: Li Lu
+    style: value
+    description: 'Li Lu''s very concentrated value book, with a long-term horizon.'
+
+  - slug: akre
+    name: Akre Capital Management
+    cik: 1112520
+    manager: Chuck Akre
+    style: value
+    description: 'Compounders held for the long run, chosen with a "three-legged stool" framework.'
+
+  - slug: oaktree
+    name: Oaktree Capital Management
+    cik: 949509
+    manager: Howard Marks
+    style: value
+    description: 'Credit-first value investor; its equity book often comes from restructurings.'
+
+  - slug: valueact
+    name: ValueAct Capital
+    cik: 1418814
+    manager: Mason Morfit
+    style: activist
+    description: 'Constructive activism through board seats in a small number of companies.'
+
+  - slug: trian
+    name: Trian Fund Management
+    cik: 1345471
+    manager: Nelson Peltz
+    style: activist
+    description: 'Operational activism in large consumer and industrial companies.'
+
+  - slug: starboard
+    name: Starboard Value
+    cik: 1517137
+    manager: Jeff Smith
+    style: activist
+    description: 'Activist focused on margins and capital allocation, often via proxy fights.'
+
+  - slug: de-shaw
+    name: D. E. Shaw & Co.
+    cik: 1009207
+    manager: David E. Shaw (founder)
+    style: quant
+    description: 'Quantitative and discretionary strategies across a very large book.'
+
+  - slug: two-sigma
+    name: Two Sigma Investments
+    cik: 1179392
+    manager: John Overdeck & David Siegel
+    style: quant
+    description: 'Data-science-driven quant fund holding thousands of small positions.'
+
+  - slug: aqr
+    name: AQR Capital Management
+    cik: 1167557
+    manager: Cliff Asness
+    style: quant
+    description: 'Factor investing at scale: value, momentum, quality and low risk.'
+
+  - slug: millennium
+    name: Millennium Management
+    cik: 1273087
+    manager: Israel Englander
+    style: multi-strategy
+    description: 'Many independent trading teams; a huge, fast-turning book.'
+
+  - slug: point72
+    name: Point72 Asset Management
+    cik: 1603466
+    manager: Steve Cohen
+    style: multi-strategy
+    description: 'Cohen''s multi-manager platform built on fundamental long/short teams.'
+
+  - slug: fundsmith
+    name: Fundsmith
+    cik: 1569205
+    manager: Terry Smith
+    style: growth
+    description: '“Buy good companies, don''t overpay, do nothing”: quality growth, low turnover.'
+
+  - slug: altimeter
+    name: Altimeter Capital
+    cik: 1541617
+    manager: Brad Gerstner
+    style: growth
+    description: 'A technology investor with a concentrated book of internet and software leaders.'
+
+  - slug: d1-capital
+    name: D1 Capital Partners
+    cik: 1747057
+    manager: Dan Sundheim
+    style: growth
+    description: 'A fundamental growth fund investing across public and private companies.'
+
+  - slug: whale-rock
+    name: Whale Rock Capital
+    cik: 1387322
+    manager: Alex Sacerdote
+    style: growth
+    description: 'A technology and internet specialist running a growth-oriented book.'
+
+  - slug: dragoneer
+    name: Dragoneer Investment Group
+    cik: 1602189
+    manager: Marc Stad
+    style: growth
+    description: 'Long-duration growth investor with a small number of large positions.'
+
+  - slug: pabrai
+    name: Dalal Street (Pabrai Funds)
+    cik: 1549575
+    manager: Mohnish Pabrai
+    style: value
+    description: 'Pabrai''s "heads I win, tails I don''t lose much" deep-value approach.'
+
+  - slug: daily-journal
+    name: Daily Journal
+    cik: 783412
+    manager: Charlie Munger (former chairman)
+    style: value
+    description: 'The newspaper company whose tiny stock portfolio Munger made famous.'
+
+  - slug: gates-foundation
+    name: Gates Foundation Trust
+    cik: 1166559
+    manager: Bill & Melinda Gates Foundation
+    style: value
+    description: 'The foundation''s endowment; long-held positions with a large Berkshire stake.'
+
+  - slug: tudor
+    name: Tudor Investment Corp
+    cik: 923093
+    manager: Paul Tudor Jones
+    style: macro
+    description: 'Global macro trading; its 13F shows a broad, fast-changing equity book.'
+
+  - slug: gardner-russo
+    name: Gardner Russo & Quinn
+    cik: 860643
+    manager: Tom Russo
+    style: value
+    description: 'Global consumer brands held for decades, with very low turnover.'
+
+  - slug: ruane-cunniff
+    name: Ruane, Cunniff & Goldfarb
+    cik: 1720792
+    manager: John Harris
+    style: value
+    description: 'Manager of the Sequoia Fund; concentrated, research-driven value investing.'
+
+  - slug: markel
+    name: Markel Group
+    cik: 1096343
+    manager: Tom Gayner
+    style: value
+    description: 'The insurer''s equity portfolio, run in a long-term, Berkshire-like way.'
+
+  - slug: sachem-head
+    name: Sachem Head Capital
+    cik: 1582090
+    manager: Scott Ferguson
+    style: activist
+    description: 'A concentrated activist taking large stakes in a few mid- and large-caps.'
+
+  - slug: ark
+    name: ARK Investment Management
+    cik: 1697748
+    manager: Cathie Wood
+    style: growth
+    description: 'Thematic "disruptive innovation" growth investing through actively managed ETFs.'

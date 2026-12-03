@@ -1,0 +1,45 @@
+import Link from "next/link";
+import { getMeta } from "@/lib/server-data";
+import { date, quarterLabel } from "@/lib/format";
+import { HomeCounters, LatestFilings, QuarterIn30, ConsensusPreview } from "@/components/home/HomeSections";
+
+export default function Home() {
+  const meta = getMeta();
+  return (
+    <div className="page-enter">
+      {/* Hero: title leads, subtitle and actions follow (one entrance, staggered by importance) */}
+      <section className="pb-16 pt-6 sm:pb-24 sm:pt-12">
+        <p className="hero-in mb-5 text-[13px] font-medium text-muted" style={{ ["--d" as string]: "0ms" }}>
+          <span className="pulse-dot mr-2 inline-block h-1.5 w-1.5 rounded-full bg-buy align-middle" aria-hidden />
+          {quarterLabel(meta.latestQuarter)} filings are in · {meta.filedLatest} of {meta.fundsTracked} funds reported by {date(meta.latestFilingDate)}
+        </p>
+        <h1 className="hero-in max-w-[820px] text-[40px] font-semibold leading-[1.04] tracking-[-0.035em] text-text sm:text-[64px]" style={{ ["--d" as string]: "0ms", ["--y" as string]: "14px" }}>
+          See what the smartest money bought last quarter.
+        </h1>
+        <p className="hero-in mt-6 max-w-[580px] text-[17px] leading-relaxed text-muted" style={{ ["--d" as string]: "90ms" }}>
+          Every quarter, the world&apos;s best-known investors must show the SEC what they own. Holdings Atlas turns those filings into
+          something you can read in a minute: what they hold, what they changed, and where they agree.
+        </p>
+        <div className="hero-in mt-9 flex flex-wrap gap-3" style={{ ["--d" as string]: "150ms", ["--y" as string]: "6px" }}>
+          <Link href="/consensus/" className="press inline-flex h-11 items-center rounded-full bg-accent px-5 text-[14px] font-medium text-white hover:brightness-110">
+            Explore the Consensus Board
+          </Link>
+          <Link href="/funds/" className="press inline-flex h-11 items-center rounded-full border border-border px-5 text-[14px] font-medium text-text hover:border-border-strong">
+            Browse {meta.fundsTracked} funds
+          </Link>
+        </div>
+      </section>
+
+      <HomeCounters meta={meta} />
+      <QuarterIn30 />
+      <ConsensusPreview />
+      <LatestFilings />
+
+      <style>{`
+        .hero-in{animation:hero-in 600ms var(--ease-out) both;animation-delay:var(--d,0ms)}
+        @keyframes hero-in{from{opacity:0;transform:translateY(var(--y,8px))}}
+        @media (prefers-reduced-motion: reduce){.hero-in{animation:fade-in 300ms ease both}}
+      `}</style>
+    </div>
+  );
+}
