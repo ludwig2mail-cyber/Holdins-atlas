@@ -44,7 +44,7 @@ export function Concentration({ fq, slug }: { fq: FundQuarter; slug: string }) {
       <Card className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <div className="p-6">
           <Label className="[&_button]:[text-transform:inherit]"><Term term="top-10 weight">Top-10 weight</Term></Label>
-          <div className="num mt-3 text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{pctFixed(fq.top10)}</div>
+          <div className="fig mt-3 text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{pctFixed(fq.top10)}</div>
           <div className="relative mt-4 h-2 rounded-full bg-surface-3" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fq.top10 * 100)} aria-valuetext={`${pctFixed(fq.top10)} of the stock portfolio in the ten largest positions`} aria-label="Top-10 weight">
             <div
               className="h-full origin-left rounded-full bg-accent transition-transform duration-300 ease-[var(--ease-out)]"
@@ -60,13 +60,13 @@ export function Concentration({ fq, slug }: { fq: FundQuarter; slug: string }) {
 
         <div className="p-6">
           <Label>Stock positions</Label>
-          <div className="num mt-3 text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{count(fq.n)}</div>
+          <div className="fig mt-3 text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{count(fq.n)}</div>
           {line(`${rel(fq.n, peers?.map((p) => p.n) ?? [], "Holds more stocks than", "Holds fewer stocks than")}.`)}
         </div>
 
         <div className="p-6">
           <Label className="[&_button]:[text-transform:inherit]"><Term term="turnover">Turnover</Term></Label>
-          <div className="num mt-3 text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{fq.turnover == null ? "—" : pctFixed(fq.turnover)}</div>
+          <div className="fig mt-3 text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{fq.turnover == null ? "—" : pctFixed(fq.turnover)}</div>
           {fq.turnover == null
             ? line("First filing on record, so there is nothing to compare against yet.")
             : line(<>{turnoverWord(fq.turnover)}: {rel(fq.turnover, turns, "traded more than", "traded less than")} this quarter.</>)}

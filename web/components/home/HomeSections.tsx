@@ -17,6 +17,14 @@ function LoadFailed({ what }: { what: string }) {
   );
 }
 
+/** The quarter file, or the slice of the latest one rendered at build time (then nothing is fetched for it). */
+function useQuarterFile(initial?: QuarterFile) {
+  const { quarter } = useQuarter();
+  const own = initial?.q === quarter;
+  const r = useData<QuarterFile>(own ? null : `quarter/${quarter}.json`);
+  return own ? { data: initial, error: null } : r;
+}
+
 const noop = () => () => {};
 
 export function HomeCounters({ meta }: { meta: Meta }) {
@@ -82,9 +90,9 @@ function StockTitle({ r }: { r: { t: string | null; n: string } }) {
   );
 }
 
-export function QuarterIn30() {
+export function QuarterIn30({ initial }: { initial?: QuarterFile }) {
   const { quarter, quarters, isLatest } = useQuarter();
-  const { data, error } = useData<QuarterFile>(`quarter/${quarter}.json`);
+  const { data, error } = useQuarterFile(initial);
   const first = quarter === quarters[0];
   const bought: ConsensusRow | null | undefined = data?.mostBought;
   const sold: ConsensusRow | null | undefined = data?.mostSold;
@@ -129,18 +137,11 @@ export function QuarterIn30() {
   );
 }
 
-export function ConsensusPreview() {
+export function ConsensusPreview({ initial }: { initial?: QuarterFile }) {
   const { quarter, quarters } = useQuarter();
-  const { data, error } = useData<QuarterFile>(`quarter/${quarter}.json`);
-  // the quarter file holds every stock with 2+ buyers, ranked; the first six non-ETF rows are the broadest
-  const rows = useMemo(() => {
-    const out: ConsensusRow[] = [];
-    for (const r of data?.consensus ?? []) {
-      if (!r.etf) out.push(r);
-      if (out.length === 6) break;
-    }
-    return data ? out : undefined;
-  }, [data]);
+  const { data, error } = useQuarterFile(initial);
+  // the quarter file carries the broadest non-ETF rows, already ranked
+  const rows = useMemo(() => data?.consensusTop.slice(0, 6), [data]);
   // one dot per buying fund, capped so the column never overflows (the count is in text beside it)
   const max = Math.min(16, rows?.[0]?.buyers ?? 1);
   return (
@@ -207,8 +208,9 @@ export function ConsensusPreview() {
   );
 }
 
-export function LatestFilings() {
-  const { data, error } = useData<LatestFiling[]>("latest-filings.json");
+export function LatestFilings({ initial }: { initial?: LatestFiling[] }) {
+  const fetched = useData<LatestFiling[]>(initial ? null : "latest-filings.json");
+  const { data, error } = initial ? { data: initial, error: null } : fetched;
   const { meta } = useQuarter();
   const fresh = (d: string) => daysBetween(d, new Date(meta.generatedAt)) <= 7;
   const rows = data?.slice(0, 8);

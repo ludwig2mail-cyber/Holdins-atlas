@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getFunds, getSearch, readData } from "@/lib/server-data";
+import { getFunds, getMeta, getSearch, readData } from "@/lib/server-data";
 import type { StockFile } from "@/lib/types";
 import { PageHeader, StarButton } from "@/components/ui";
 import StockView from "@/components/stock/StockView";
@@ -56,6 +56,10 @@ export default async function StockPage({ params }: Props) {
     if (dates.length) filed[q] = [dates[0], dates[dates.length - 1]];
   }
 
+  // The default view (latest quarter) renders into the HTML; other quarters' holders come with the full file.
+  const latest = getMeta().latestQuarter;
+  const initial: StockFile = { ...file, holders: latest in file.holders ? { [latest]: file.holders[latest] } : {} };
+
   const ticker = file.t || null;
   const classification = [file.sector, file.industry].filter(Boolean).join(" · ");
 
@@ -64,7 +68,7 @@ export default async function StockPage({ params }: Props) {
       <PageHeader
         eyebrow={
           ticker ? (
-            <span className="num inline-block text-[22px] font-semibold leading-none tracking-[-0.02em] text-accent sm:text-[26px]">{ticker}</span>
+            <span className="fig inline-block text-[22px] font-semibold leading-none tracking-[-0.02em] text-accent sm:text-[26px]">{ticker}</span>
           ) : (
             <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Stock</span>
           )
@@ -83,7 +87,7 @@ export default async function StockPage({ params }: Props) {
         }
         right={<StarButton kind="stocks" id={file.slug} label={ticker ?? file.n} />}
       />
-      <StockView slug={file.slug} ticker={ticker} name={file.n} funds={funds} filed={filed} />
+      <StockView slug={file.slug} ticker={ticker} name={file.n} funds={funds} filed={filed} initial={initial} initialQ={latest} />
     </div>
   );
 }

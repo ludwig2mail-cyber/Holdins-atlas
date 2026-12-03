@@ -136,7 +136,8 @@ export interface QuarterFile {
   deadline: string;
   filed: number;
   totalValue: number;
-  consensus: ConsensusRow[]; // >= 2 buyers, ranked by buyers then $ added
+  /** the 12 broadest non-ETF consensus rows; the full board (>= 2 buyers, ranked) is consensus/{q}.json */
+  consensusTop: ConsensusRow[];
   /** stocks only (ETFs excluded) */
   mostBought: ConsensusRow | null;
   mostSold: ConsensusRow | null;

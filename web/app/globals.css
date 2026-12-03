@@ -102,6 +102,10 @@ body {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
+/* display figures (22px+): mono's wide comma and period cells read as gaps at this size, so sans with tabular digits */
+.fig {
+  font-variant-numeric: tabular-nums;
+}
 
 /* In the base layer so a component can opt out with a utility (e.g. the search input). */
 @layer base {

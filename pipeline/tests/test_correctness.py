@@ -523,3 +523,42 @@ def test_ui_pretty_drops_filer_suffix_and_describe_never_rounds_to_extremes():
     add = {**cut, "value_delta": 1e6, "shares_delta": 2, "change_type": "ADD", "weight_after": 0.03}
     assert describe("F", add, "VZ") == "F added $1M to VZ (under 1% more shares), now 3% of the portfolio."
     assert pretty("DUKE ENERGY CORP NEW") == "Duke Energy Corp" and pretty("NEW YORK TIMES CO") == "New York Times Co"
+
+
+def test_ui_short_name_drops_legal_forms_only():
+    from atlas.export import short_name
+    assert short_name("Amazon Com Inc") == "Amazon.com"
+    assert short_name("Tesla, Inc.") == "Tesla" and short_name("Walt Disney Co") == "Walt Disney"
+    assert short_name("Taiwan Semiconductor Manufacturing Co Ltd") == "Taiwan Semiconductor Manufacturing"
+    assert short_name("Spotify Technology S.A.") == "Spotify Technology"
+    assert short_name("ASML Holding NV") == "ASML Holding"
+    assert short_name("SPDR S&P 500 ETF Trust") == "SPDR S&P 500 ETF Trust"
+    assert short_name("Elmet Group Co (The)") == "Elmet Group"
+    assert short_name("Co") == "Co"  # never empties a name
+
+
+def test_map_recycled_ticker_leaves_the_older_company():
+    from atlas.figi import recycled_cusips
+    # BOLD: Audentes (acquired 2020), then Boundless Bio from 2024 -> the Audentes CUSIP loses the ticker
+    assert recycled_cusips([("10170A100", "2024Q1", "2026Q3", "BOUNDLESS BIO INC"),
+                            ("05070R104", "2018Q1", "2019Q4", "AUDENTES THERAPEUTICS INC")]) == {"05070R104"}
+    # a rename with no gap keeps the ticker on both CUSIPs (K12 -> Stride)
+    assert recycled_cusips([("48273U102", "2018Q1", "2020Q3", "K12 INC"), ("86333M108", "2020Q4", "2026Q3", "STRIDE INC")]) == set()
+    # a relisting after a gap under the same name keeps it too
+    assert recycled_cusips([("A", "2018Q1", "2019Q1", "ACME WIDGETS INC"), ("B", "2021Q1", "2026Q3", "ACME WIDGETS CORP")]) == set()
+
+
+def test_net_remembers_404(tmp_path, monkeypatch):
+    import httpx
+    from atlas import net
+    monkeypatch.setattr(net, "CACHE_DIR", tmp_path)
+    calls = []
+    def handler(req):
+        calls.append(req.url)
+        return httpx.Response(404)
+    c = net.CachedClient("t", per_second=1000)
+    c.client = httpx.Client(transport=httpx.MockTransport(handler))
+    for _ in range(2):
+        with pytest.raises(net.FetchError):
+            c.get("https://example.test/x", ttl=3600)
+    assert len(calls) == 1

@@ -76,6 +76,7 @@ export function getTheme(): Theme {
 const themeListeners = new Set<() => void>();
 export function setTheme(t: Theme) {
   document.documentElement.dataset.theme = t;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", t === "light" ? "#f7f7f5" : "#0b0d10"));
   writeLS("atlas.theme", t);
   themeListeners.forEach((l) => l());
 }
@@ -90,7 +91,7 @@ export function useTheme(): Theme {
   );
 }
 /** Inline in <head> so the right theme paints first. */
-export const THEME_SCRIPT = `try{var t=JSON.parse(localStorage.getItem("atlas.theme"));if(t==="light")document.documentElement.dataset.theme="light"}catch(e){}`;
+export const THEME_SCRIPT = `try{var t=JSON.parse(localStorage.getItem("atlas.theme"));if(t==="light"){document.documentElement.dataset.theme="light";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content","#f7f7f5")})}}catch(e){}`;
 
 // ---------------- watchlist ----------------
 export interface Watchlist {

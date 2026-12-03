@@ -176,6 +176,47 @@ def _write_securities(con: sqlite3.Connection, cache: dict) -> None:
                      old.get("sic"), old.get("issuer_cik")))
     con.execute("DELETE FROM securities")
     con.executemany("INSERT INTO securities VALUES (?,?,?,?,?,?,?,?,?)", rows)
+    recycled = unrecycle_tickers(con, {c: i for c, (i, _) in issuers.items()})
     con.execute("UPDATE holdings SET ticker = (SELECT ticker FROM securities s WHERE s.cusip = holdings.cusip)")
     mapped = sum(1 for r in rows if r[1])
-    log.info("securities: %d total, %d with ticker (%d without a US OpenFIGI listing)", len(rows), mapped, by_name)
+    log.info("securities: %d total, %d with ticker (%d without a US OpenFIGI listing, %d recycled tickers taken off "
+             "an older company)", len(rows), mapped - recycled, by_name, recycled)
+
+
+_GENERIC = {"INC", "CORP", "CO", "LTD", "PLC", "HOLDINGS", "GROUP", "CLASS", "CL", "COM", "THE", "NEW", "TR", "SA", "NV",
+            "AG", "LP", "LLC", "TECHNOLOGIES", "INTERNATIONAL", "THERAPEUTICS"}
+
+
+def _qi(q: str) -> int:
+    return int(q[:4]) * 4 + int(q[-1])
+
+
+def recycled_cusips(spans: list[tuple[str, str, str, str]]) -> set[str]:
+    """CUSIPs that only borrowed a ticker later reused by another company.
+
+    spans: (cusip, first quarter held, last quarter held, issuer name) for every CUSIP OpenFIGI gave one ticker. An
+    older CUSIP loses the ticker when the next one starts after a gap of at least a full quarter and the two issuer
+    names share no distinctive word ('L BRANDS' 2018-21, then 'LANDBRIDGE' 2024-). A rename keeps it: it runs on
+    without a gap (K12 -> Stride) or keeps a word (Seattle Genetics -> Seagen is contiguous anyway).
+    """
+    out: set[str] = set()
+    spans = sorted(spans, key=lambda x: x[1])
+    for (c0, _, b0, n0), (_, a1, _, n1) in zip(spans, spans[1:]):
+        words = lambda n: set(norm_name(n).split()) - _GENERIC
+        if _qi(a1) - _qi(b0) >= 2 and not (words(n0) & words(n1)):
+            out.add(c0)
+    return out
+
+
+def unrecycle_tickers(con: sqlite3.Connection, issuers: dict[str, str]) -> int:
+    """issuers: the most common filer spelling per CUSIP."""
+    spans: dict[str, list] = {}
+    for t, cusip, a, b in con.execute("""
+            SELECT s.ticker, h.cusip, MIN(f.quarter), MAX(f.quarter)
+            FROM holdings h JOIN filings f USING (accession_no) JOIN securities s ON s.cusip = h.cusip
+            WHERE s.ticker IS NOT NULL GROUP BY s.ticker, h.cusip"""):
+        spans.setdefault(t, []).append((cusip, a, b, issuers.get(cusip) or ""))
+    gone = set().union(*(recycled_cusips(v) for v in spans.values() if len(v) > 1))
+    con.executemany("""UPDATE securities SET ticker = NULL, name = ?, sector = NULL, industry = NULL, sic = NULL,
+                       issuer_cik = NULL WHERE cusip = ?""", [(issuers.get(c), c) for c in gone])
+    return len(gone)

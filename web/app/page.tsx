@@ -1,10 +1,19 @@
 import Link from "next/link";
-import { getMeta } from "@/lib/server-data";
+import { getMeta, readData } from "@/lib/server-data";
+import type { LatestFiling, QuarterFile } from "@/lib/types";
 import { date, quarterLabel } from "@/lib/format";
 import { HomeCounters, LatestFilings, QuarterIn30, ConsensusPreview } from "@/components/home/HomeSections";
 
 export default function Home() {
   const meta = getMeta();
+  // The default view (latest quarter) is rendered into the HTML: only what the home sections show travels.
+  const qf = readData<QuarterFile>(`quarter/${meta.latestQuarter}.json`);
+  const initial: QuarterFile = {
+    ...qf,
+    consensusTop: qf.consensusTop.slice(0, 6),
+    moves: { new: qf.moves.new.filter((m) => !m.etf).slice(0, 1), exits: [], adds: [], cuts: [] },
+  };
+  const filings = readData<LatestFiling[]>("latest-filings.json").slice(0, 8);
   return (
     <div className="page-enter">
       {/* Hero: title leads, subtitle and actions follow (one entrance, staggered by importance) */}
@@ -32,9 +41,9 @@ export default function Home() {
       </section>
 
       <HomeCounters meta={meta} />
-      <QuarterIn30 />
-      <ConsensusPreview />
-      <LatestFilings />
+      <QuarterIn30 initial={initial} />
+      <ConsensusPreview initial={initial} />
+      <LatestFilings initial={filings} />
 
       <style>{`
         .hero-in{animation:hero-in 600ms var(--ease-out) both;animation-delay:var(--d,0ms)}

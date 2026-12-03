@@ -121,13 +121,14 @@ export default function Treemap({ tiles, height = 380, ariaLabel, linkStocks = t
               return room < need || p.rect.height < tl + wl + 2 * PAD_Y ? { x: -9999, y: -9999 } : {};
             },
             upperLabel: { show: false },
-            data: tiles.map((t) => {
+            data: tiles.map((t, i) => {
               const ch = anonymous ? null : (t.c ?? null);
-              const fill = anonymous ? c.ramp[4] : tileColor(c, ch);
+              // the game hides changes, so shade by rank instead (one hue; steps keep on-accent text legible)
+              const fill = anonymous ? c.ramp[(c.onAccent === "#ffffff" ? 2 : 4) + Math.min(3, Math.floor((i * 4) / tiles.length))] : tileColor(c, ch);
               const isNeutral = !anonymous && (!ch || ch === "HOLD");
               return {
                 id: t.k ?? t.t ?? t.n,
-                name: t.t ?? t.n.slice(0, 18),
+                name: t.t ?? shortName(t.n),
                 full: t.n,
                 value: t.w,
                 usd: "v" in t ? t.v : undefined,
@@ -143,4 +144,10 @@ export default function Treemap({ tiles, height = 380, ariaLabel, linkStocks = t
       }}
     />
   );
+}
+
+/** "Seagate Technology Holdings" -> "Seagate"; keeps a second word when the first is too short to recognise. */
+function shortName(n: string): string {
+  const w = n.split(/\s+/);
+  return (w[0].length < 4 && w[1] ? `${w[0]} ${w[1]}` : w[0]).slice(0, 14);
 }

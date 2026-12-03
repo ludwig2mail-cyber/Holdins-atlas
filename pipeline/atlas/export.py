@@ -61,6 +61,18 @@ def pretty(name: str | None) -> str:
     return " ".join(word(w) for w in name.split())
 
 
+# Legal forms dropped from a listed company's display name ('Microsoft Corp' -> 'Microsoft'); the ticker beside it
+# already identifies the security. Names without a ticker keep the full legal name.
+_LEGAL = re.compile(r"(,?\s+(Inc|Corp|Corporation|Co|Ltd|Limited|Plc|PLC|S\.?A|N\.?V|AG|Company|\(The\))\.?)+$")
+
+
+def short_name(name: str) -> str:
+    """'Amazon Com Inc' -> 'Amazon.com', 'Walt Disney Co' -> 'Walt Disney', 'Tesla, Inc.' -> 'Tesla'."""
+    out = _LEGAL.sub("", name).rstrip(" ,")
+    out = re.sub(r"(\w) Com$", r"\1.com", out)
+    return out if len(out) >= 2 else name
+
+
 def slugify_ticker(t: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-")
 
@@ -193,7 +205,7 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
             s = secs.get(key[6:], {})
             return None, pretty(s.get("name") or issuer), s.get("sector")
         s = by_ticker.get(key, {})
-        return key, pretty(s.get("name") or issuer), s.get("sector")
+        return key, short_name(pretty(s.get("name") or issuer)), s.get("sector")
 
     fq_rows = [dict(r) for r in con.execute("SELECT * FROM fund_quarters ORDER BY quarter")]
     all_quarters = sorted({r["quarter"] for r in fq_rows})

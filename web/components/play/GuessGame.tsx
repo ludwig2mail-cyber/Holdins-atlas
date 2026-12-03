@@ -220,13 +220,13 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
           <div className="flex gap-8">
             <div>
               <Label>Streak</Label>
-              <span ref={streakRef} className="num mt-2 inline-block origin-left text-[22px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[28px]">
+              <span ref={streakRef} className="fig mt-2 inline-block origin-left text-[22px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[28px]">
                 {stats.streak}
               </span>
             </div>
             <div>
               <Label>Best</Label>
-              <div className="num mt-2 text-[22px] font-medium leading-none tracking-[-0.02em] text-muted sm:text-[28px]">{stats.best}</div>
+              <div className="fig mt-2 text-[22px] font-medium leading-none tracking-[-0.02em] text-muted sm:text-[28px]">{stats.best}</div>
             </div>
           </div>
         }
@@ -237,14 +237,14 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
           <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div>
               <Label>{whole ? `All ${tileCount} holdings` : "Top 10 holdings"}</Label>
-              <div className="num mt-2 text-[22px] font-medium leading-none tracking-[-0.02em] text-text">
+              <div className="fig mt-2 text-[22px] font-medium leading-none tracking-[-0.02em] text-text">
                 {ready ? quarterLabel(current.round.q) : <Skeleton className="h-[22px] w-24" />}
               </div>
             </div>
             <div className="text-right">
               {/* A whole portfolio is trivially 100% of itself, so show its largest bet instead. */}
               <Label>{whole ? "Largest position" : <Term term="top-10 weight">Top-10 weight</Term>}</Label>
-              <div className="num mt-2 text-[22px] font-medium leading-none tracking-[-0.02em] text-text">
+              <div className="fig mt-2 text-[22px] font-medium leading-none tracking-[-0.02em] text-text">
                 {ready ? `${((whole ? largest : top10) * 100).toFixed(1)}%` : <Skeleton className="ml-auto h-[22px] w-14" />}
               </div>
             </div>

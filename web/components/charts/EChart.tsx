@@ -2,7 +2,7 @@
 // The one chart primitive. Every chart on the site goes through here so they share
 // one font, one tooltip style, one colour language and one animation timing.
 import * as echarts from "echarts/core";
-import { BarChart, GaugeChart, GraphChart, LineChart, ScatterChart, TreemapChart } from "echarts/charts";
+import { BarChart, GraphChart, LineChart, ScatterChart, TreemapChart } from "echarts/charts";
 import { GridComponent, MarkLineComponent, MarkPointComponent, TooltipComponent } from "echarts/components";
 import { LabelLayout, LegacyGridContainLabel } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
@@ -12,7 +12,7 @@ import { useReducedMotion, useTheme } from "@/lib/state";
 
 // LabelLayout powers `labelLayout` (treemap label fitting, bubble-label hideOverlap); without it ECharts 6 ignores the
 // option silently. LegacyGridContainLabel keeps `grid.containLabel` working as the charts expect.
-echarts.use([BarChart, GaugeChart, GraphChart, LineChart, ScatterChart, TreemapChart, GridComponent, TooltipComponent,
+echarts.use([BarChart, GraphChart, LineChart, ScatterChart, TreemapChart, GridComponent, TooltipComponent,
   MarkLineComponent, MarkPointComponent, LabelLayout, LegacyGridContainLabel, CanvasRenderer]);
 
 export interface ChartColors {
@@ -34,7 +34,7 @@ export function readColors(theme: string): ChartColors {
     text: v("--text"), muted: v("--muted"), faint: v("--faint"), border: v("--border-strong"), bg: v("--bg"),
     surface: v("--surface"), surface2: v("--surface-2"), surface3: v("--surface-3"),
     accent: v("--accent"), buy: v("--buy"), sell: v("--sell"), hold: v("--hold"), onAccent: v("--on-accent") || (dark ? "#0b0d10" : "#ffffff"),
-    series: dark ? ["#4d8dff", "#e76624", "#00a888"] : ["#2563eb", "#f47230", "#00b894"],
+    series: dark ? ["#4d8dff", "#e76624", "#00a888"] : ["#2563eb", "#e2621b", "#00957a"],
     ramp: dark
       ? ["#0f4a96", "#1757ac", "#1b64be", "#2370cd", "#257de0", "#338ced", "#519ced", "#6aabf1", "#84b9f3", "#9dc8f7"]
       : ["#0e3d7e", "#0f4a96", "#1757ac", "#1b64be", "#2370cd", "#257de0", "#338ced", "#519ced", "#6aabf1", "#84b9f3"],
@@ -153,7 +153,10 @@ export default function EChart({ option, deps, className, style, ariaLabel, onEv
     const inst = chart.current;
     if (!inst) return;
     const c = readColors(theme);
-    inst.setOption(resolveFonts({ ...baseOption(c, reduced), ...optRef.current(c) }, new Map()), { notMerge: !!notMerge, lazyUpdate: false });
+    const base = baseOption(c, reduced), own = optRef.current(c);
+    // one level deeper for the tooltip, so a chart that sets its own formatter keeps the shared look
+    const tooltip = own.tooltip && !Array.isArray(own.tooltip) ? { ...(base.tooltip as object), ...(own.tooltip as object) } : base.tooltip;
+    inst.setOption(resolveFonts({ ...base, ...own, tooltip }, new Map()), { notMerge: !!notMerge, lazyUpdate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme, reduced, notMerge, ...deps]);
 

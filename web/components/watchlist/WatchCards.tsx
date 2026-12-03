@@ -114,7 +114,7 @@ export function FundWatchCard({ slug, fund, fresh, latestQuarter, onRemove }: {
 
       <div className="mt-6">
         <Label>Reported value · {quarterLabel(fund.lq)}</Label>
-        <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{money(fund.v)}</div>
+        <div className="fig mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{money(fund.v)}</div>
         <div className="mt-2 text-[12px] text-muted">
           <span className="num">{fund.n}</span> stock positions · <span className="whitespace-nowrap">filed {date(fund.f)}</span>
           {change !== null && fund.pq && (
@@ -240,7 +240,7 @@ export function StockWatchCard({ slug, funds, isFresh, onRemove }: {
           <div className="mt-6">
             <Label>Funds holding it · {quarterLabel(last.q)}</Label>
             <div className="mt-2 flex items-baseline gap-3">
-              <span className="num text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{last.holders}</span>
+              <span className="fig text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{last.holders}</span>
               {delta !== null && prev && (
                 <span className="text-[13px] text-muted">
                   <span className={cx("font-medium", delta > 0 ? "text-buy" : delta < 0 ? "text-sell" : "text-muted")}>

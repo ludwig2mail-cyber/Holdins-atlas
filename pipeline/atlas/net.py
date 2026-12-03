@@ -67,14 +67,21 @@ class CachedClient:
         """Return the response body. ttl=None means cache forever."""
         key = cache_key or f"{method} {url}"
         p = self._path(key)
-        if p.exists() and (ttl is None or time.time() - p.stat().st_mtime < ttl):
+        fresh = lambda f: f.exists() and (ttl is None or time.time() - f.stat().st_mtime < ttl)
+        if fresh(p):
             return gzip.decompress(p.read_bytes())
+        # a 404 is remembered for the same TTL, so a missing ticker is not asked for again on every run
+        gone = p.with_suffix(".404")
+        if fresh(gone):
+            raise FetchError(f"404 {url} (cached)")
         last: Exception | None = None
         for attempt in range(retries):
             self.limiter.wait()
             try:
                 r = self.client.request(method, url, **kw)
                 if r.status_code == 404:
+                    gone.parent.mkdir(parents=True, exist_ok=True)
+                    gone.touch()
                     raise FetchError(f"404 {url}")
                 if r.status_code in (403, 429) or r.status_code >= 500:
                     raise httpx.HTTPStatusError(f"{r.status_code}", request=r.request, response=r)

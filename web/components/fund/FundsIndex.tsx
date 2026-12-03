@@ -100,7 +100,7 @@ export default function FundsIndex({ cards }: { cards: FundCard[] }) {
 
                 <div className="mt-6 flex items-end justify-between gap-4">
                   <div>
-                    <div className="num text-[26px] font-medium leading-none tracking-[-0.02em] text-text">{money(f.v)}</div>
+                    <div className="fig text-[26px] font-medium leading-none tracking-[-0.02em] text-text">{money(f.v)}</div>
                     <div className={cx("mt-1.5 text-[12px]", f.exact ? "text-muted" : "text-text")}>
                       {f.exact ? "Stock portfolio" : <>{f.shownQ < quarter ? "Last filing" : "First filing"}: {quarterLabel(f.shownQ)}</>}
                     </div>

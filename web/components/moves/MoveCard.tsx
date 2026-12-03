@@ -75,7 +75,7 @@ export function MoveCard({ m, fund, quarter, filed, busy, onShare, enter }: {
         <dl>
           <div className="flex flex-col-reverse">
             <dt className="mt-2 text-[12px] text-muted">{fig.label}</dt>
-            <dd className="num text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{fig.value}</dd>
+            <dd className="fig text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{fig.value}</dd>
           </div>
         </dl>
         <dl className="flex items-end gap-x-8">

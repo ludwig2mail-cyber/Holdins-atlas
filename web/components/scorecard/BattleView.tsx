@@ -97,7 +97,7 @@ function Result({ mu, sides, fair, cash }: { mu: Matchup; sides: Side[]; fair: b
           </div>
         </div>
         <div className="sm:ml-auto sm:text-right">
-          <div className="num text-[28px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[32px]">{multiple(win.final)}</div>
+          <div className="fig text-[28px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[32px]">{multiple(win.final)}</div>
           <div className="mt-2 text-[13px] text-muted">
             <span className="num">{pct(win.cagr)}</span> <Term term="CAGR">CAGR</Term> · beat {lose.name} by{" "}
             <span className="text-text tabular-nums">{dollars((win.final - lose.final) * START_CASH)}</span>

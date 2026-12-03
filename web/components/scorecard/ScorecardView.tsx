@@ -22,7 +22,7 @@ function Tile({ label, value, sub }: { label: React.ReactNode; value: React.Reac
   return (
     <div className="bg-surface px-4 py-5 sm:px-5">
       <Label className="[&_button]:[text-transform:inherit]">{label}</Label>
-      <div className="num mt-3 text-[24px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[28px]">{value}</div>
+      <div className="fig mt-3 text-[24px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[28px]">{value}</div>
       <div className="mt-2 text-[12px] text-muted">{sub}</div>
     </div>
   );

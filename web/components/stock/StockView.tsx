@@ -14,13 +14,17 @@ import type { FundRef } from "./types";
 const PriceChart = dynamic(() => import("./PriceChart"), { ssr: false, loading: () => <Skeleton className="h-[240px] sm:h-[300px]" /> });
 const OwnershipChart = dynamic(() => import("./OwnershipChart"), { ssr: false, loading: () => <Skeleton className="absolute inset-0" /> });
 
-export default function StockView({ slug, ticker, name, funds, filed }: {
+export default function StockView({ slug, ticker, name, funds, filed, initial, initialQ }: {
   slug: string; ticker: string | null; name: string; funds: Record<string, FundRef>;
   /** earliest and latest filing date of the funds holding it, per quarter */
   filed: Record<string, [string, string]>;
+  /** the file with only initialQ's holders, rendered at build time so the first view needs no fetch */
+  initial?: StockFile;
+  initialQ?: string;
 }) {
   const { quarter, meta, setQuarter } = useQuarter();
-  const { data, error } = useData<StockFile>(`stock/${slug}.json`);
+  const { data: full, error } = useData<StockFile>(`stock/${slug}.json`);
+  const data = full ?? (quarter === initialQ ? initial : undefined);
   const label = ticker ?? name;
 
   const { row, prev, nearest } = useMemo(() => {
@@ -187,7 +191,7 @@ function QuarterStats({ loading, row, prev, quarter, filed }: { loading: boolean
             </>
           ) : (
             <>
-              <div className="num mt-3 text-[28px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[32px]">{it.value}</div>
+              <div className="fig mt-3 text-[28px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[32px]">{it.value}</div>
               <div className="mt-2 text-[12px] text-muted">{it.sub}</div>
             </>
           )}

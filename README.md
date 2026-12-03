@@ -68,7 +68,10 @@ The site is a static export (`web/out/`). Deploy it to Vercel with root director
 - **Tickers**: each CUSIP is mapped with OpenFIGI, and only a US listing is accepted as its ticker. Companies OpenFIGI has
   no US listing for (many non-US-domiciled firms, and delisted ones) fall back to an exact, unambiguous name match against
   SEC's ticker list, then to the US ticker carried by OpenFIGI's composite or Mexican listings. Bonds, warrants and
-  preferreds never borrow a common stock's ticker. Unmapped securities show the issuer name.
+  preferreds never borrow a common stock's ticker. Unmapped securities show the issuer name. A ticker later reused by an
+  unrelated company (a gap of a quarter or more, and no name in common: L Brands' `LB`, now LandBridge) stays with the
+  current company; the older CUSIP shows its issuer name. Listed companies are shown without the legal form
+  ("Microsoft", "Amazon.com"); unlisted ones keep their full filed name.
 - **Prices**: adjusted closes for SPY and every ticker that is in a fund's top 25 or held by 3+ funds in a quarter. A ticker's
   prices are dropped when they disagree with the prices implied by the filings (catches tickers reused by another company).
 - **Multiple filing entities**: when two CIKs of one manager both file holdings for a quarter, their books are merged unless

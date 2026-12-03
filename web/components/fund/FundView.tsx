@@ -132,7 +132,7 @@ function FundHeader({ entry, fq, fund, notice }: { entry: FundIndexEntry; fq: Fu
         {stats.map((s, i) => (
           <div key={i} className="min-w-0 bg-bg px-4 py-6 sm:px-6">
             <Label>{s.label}</Label>
-            <div className="num mt-3 truncate text-[22px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[30px]">{s.value}</div>
+            <div className="fig mt-3 truncate text-[22px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[30px]">{s.value}</div>
             <div className="mt-2 text-[12px] text-muted">{s.sub}</div>
           </div>
         ))}

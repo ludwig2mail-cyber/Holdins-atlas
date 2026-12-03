@@ -64,7 +64,7 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
             <div className="grid grid-cols-2 gap-6 border-t border-border pt-6 sm:grid-cols-[repeat(2,minmax(0,240px))] sm:gap-10">
               <div>
                 <Label className="[&_button]:[text-transform:inherit]"><ScoreTerm term="price coverage">Price coverage</ScoreTerm></Label>
-                <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{pct(status.coverage, 0)}</div>
+                <div className="fig mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{pct(status.coverage, 0)}</div>
                 <div className="mt-2 text-[12px] text-muted">of the top-10 value, on average</div>
               </div>
               <div>
@@ -112,12 +112,12 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
           <div className="grid grid-cols-2 gap-6 lg:grid-cols-1">
             <div>
               <Label>Copycat <Term term="CAGR">CAGR</Term></Label>
-              <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{pct(m.cagr)}</div>
+              <div className="fig mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{pct(m.cagr)}</div>
               <div className="mt-2 text-[12px] text-muted">per year over <span className="num">{m.years.toFixed(1)}</span> years</div>
             </div>
             <div>
               <Label>SPY CAGR</Label>
-              <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-muted">{pct(m.spy_cagr)}</div>
+              <div className="fig mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-muted">{pct(m.spy_cagr)}</div>
               {beat != null && (
                 <div className="mt-2 text-[12px] text-muted">
                   <span aria-hidden className="mr-1 text-[9px]">{beat >= 0 ? "▲" : "▼"}</span>

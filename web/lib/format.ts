@@ -1,4 +1,5 @@
-// Numbers formatted for humans: $1.2B, +14.3%, 2.1M shares. Always with units.
+// Numbers formatted for humans: $1.2B, +14.3%, 2.1M shares. Always with units, and a fixed number of decimals
+// so right-aligned columns line up ("$4.0B" above "$73.4B", never "$4B").
 
 export function money(v: number | null | undefined, digits = 1): string {
   if (v == null || !isFinite(v)) return "—";
@@ -6,7 +7,7 @@ export function money(v: number | null | undefined, digits = 1): string {
   const sign = v < 0 ? "−" : "";
   const units: [number, string][] = [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
   for (const [d, s] of units) {
-    if (a >= d) return `${sign}$${trim((a / d).toFixed(a / d >= 100 ? 0 : digits))}${s}`;
+    if (a >= d) return `${sign}$${(a / d).toFixed(a / d >= 100 ? 0 : digits)}${s}`;
   }
   return `${sign}$${a.toFixed(0)}`;
 }
@@ -20,9 +21,9 @@ export function count(v: number | null | undefined, digits = 1): string {
   if (v == null || !isFinite(v)) return "—";
   const a = Math.abs(v);
   const sign = v < 0 ? "−" : "";
-  if (a >= 1e9) return `${sign}${trim((a / 1e9).toFixed(digits))}B`;
-  if (a >= 1e6) return `${sign}${trim((a / 1e6).toFixed(digits))}M`;
-  if (a >= 1e4) return `${sign}${trim((a / 1e3).toFixed(digits))}K`;
+  if (a >= 1e9) return `${sign}${(a / 1e9).toFixed(digits)}B`;
+  if (a >= 1e6) return `${sign}${(a / 1e6).toFixed(digits)}M`;
+  if (a >= 1e4) return `${sign}${(a / 1e3).toFixed(digits)}K`;
   return `${sign}${Math.round(a).toLocaleString("en-US")}`;
 }
 
@@ -32,16 +33,15 @@ export function shares(v: number | null | undefined): string {
 
 export function pct(v: number | null | undefined, digits = 1): string {
   if (v == null || !isFinite(v)) return "—";
-  return `${trim((v * 100).toFixed(digits))}%`.replace("-", "−");
+  const s = (v * 100).toFixed(digits);
+  // a real but tiny weight must not read as nothing
+  if (Number(s) === 0 && v !== 0) return `${v > 0 ? "<" : ">−"}${(10 ** -digits).toFixed(digits)}%`;
+  return `${s}%`.replace("-", "−");
 }
 
 export function signedPct(v: number | null | undefined, digits = 1): string {
   if (v == null || !isFinite(v)) return "—";
   return v > 0 ? `+${pct(v, digits)}` : pct(v, digits);
-}
-
-function trim(s: string): string {
-  return s.includes(".") ? s.replace(/\.?0+$/, "") : s;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

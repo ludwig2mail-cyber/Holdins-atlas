@@ -8,7 +8,7 @@ import { useData } from "@/lib/data";
 import { confettiOnce } from "@/lib/delight";
 import { date, quarterLabel } from "@/lib/format";
 import { useQuarter, useReducedMotion } from "@/lib/state";
-import type { FundIndexEntry, QuarterFile } from "@/lib/types";
+import type { ConsensusRow, FundIndexEntry, QuarterFile } from "@/lib/types";
 import TimeMachine from "../TimeMachine";
 import { Card, DataNote, EmptyState, SectionHeading, Skeleton, Term, cx } from "../ui";
 import { ConsensusTable, type Origin } from "./ConsensusTable";
@@ -24,7 +24,10 @@ const CONFETTI = "consensus-10";
 export default function ConsensusBoard() {
   const router = useRouter();
   const { quarter, quarters, setQuarter, meta } = useQuarter();
-  const { data: qf } = useData<QuarterFile>(`quarter/${quarter}.json`);
+  const { data: qfile } = useData<QuarterFile>(`quarter/${quarter}.json`);
+  // the full board is its own file, so pages that only show headlines never download it
+  const { data: board } = useData<ConsensusRow[]>(`consensus/${quarter}.json`);
+  const qf = useMemo(() => (qfile && board ? { ...qfile, consensus: board } : undefined), [qfile, board]);
   const { data: fundList } = useData<FundIndexEntry[]>("funds.json");
 
   const funds = useMemo(

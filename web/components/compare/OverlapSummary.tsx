@@ -82,7 +82,7 @@ function TwoFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
       <div className="flex min-w-0 flex-col justify-center gap-8 lg:border-l lg:border-border lg:pl-12">
         <div>
           <Label>Portfolio overlap</Label>
-          <div className="num mt-2 text-[44px] font-medium leading-none tracking-[-0.03em] text-text">{overlapPct(p.overlap, p.shared)}</div>
+          <div className="fig mt-2 text-[44px] font-medium leading-none tracking-[-0.03em] text-text">{overlapPct(p.overlap, p.shared)}</div>
           <p className="mt-3 text-[13px] leading-relaxed text-muted">
             The part of the two portfolios that is identical: for each shared stock, the smaller of the two weights, added up.
           </p>
@@ -94,7 +94,7 @@ function TwoFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
                 <Swatch i={i} />
                 <Label className="truncate">{sides[i].initials}</Label>
               </div>
-              <div className="num mt-2 text-[24px] font-medium leading-none text-text">{overlapPct(i === 0 ? p.wa : p.wb, p.shared)}</div>
+              <div className="fig mt-2 text-[24px] font-medium leading-none text-text">{overlapPct(i === 0 ? p.wa : p.wb, p.shared)}</div>
               <div className="mt-2 text-[12px] text-muted">
                 <span className="num text-text">{money(i === 0 ? p.va : p.vb)}</span> of {sides[i].name}&apos;s portfolio is in the shared stocks
               </div>
@@ -109,7 +109,7 @@ function TwoFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
 function VennKey({ label, title, value, i, shared }: { label: React.ReactNode; title?: string; value: number; i?: number; shared?: boolean }) {
   return (
     <div className="min-w-0">
-      <div className="num text-[24px] font-medium leading-none text-text">{count(value)}</div>
+      <div className="fig text-[24px] font-medium leading-none text-text">{count(value)}</div>
       <div className="mt-2 flex items-start justify-center gap-1.5 text-[12px] leading-snug text-muted">
         {i != null ? <Swatch i={i} className="mt-[3px]" /> : shared ? <SharedGlyph /> : null}
         <span className="line-clamp-2 min-w-0" title={title}>{label}</span>

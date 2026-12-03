@@ -39,7 +39,7 @@ export function Stat({ label, value, sub, className }: { label: React.ReactNode;
   return (
     <div className={className}>
       <Label>{label}</Label>
-      <div className="num mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{value}</div>
+      <div className="fig mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{value}</div>
       {sub && <div className="mt-2 text-[12px] text-muted">{sub}</div>}
     </div>
   );
@@ -176,7 +176,7 @@ export function StarButton({ kind, id, label }: { kind: "funds" | "stocks"; id: 
       aria-pressed={on}
       aria-label={on ? `Remove ${label} from watchlist` : `Add ${label} to watchlist`}
       className={cx(
-        "press inline-flex h-9 items-center gap-2 rounded-full border px-3 text-[13px] font-medium",
+        "press inline-flex h-10 items-center gap-2 rounded-full border px-3.5 text-[13px] font-medium",
         on ? "border-accent/40 bg-accent-soft text-accent" : "border-border text-muted hover:border-border-strong hover:text-text",
       )}
     >
@@ -245,7 +245,7 @@ export function TickerLink({ s, t, n, className }: { s: string | null; t: string
     </span>
   );
   return s ? (
-    <Link href={`/stock/${s}/`} className="block min-w-0 rounded hover:underline hover:decoration-border-strong hover:underline-offset-4">
+    <Link href={`/stock/${s}/`} className="-my-2.5 block min-w-0 rounded py-2.5 hover:underline hover:decoration-border-strong hover:underline-offset-4">
       {body}
     </Link>
   ) : (
