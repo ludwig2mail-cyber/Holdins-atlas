@@ -1,0 +1,155 @@
+"use client";
+// Section 2: the stocks the picked funds have in common, weights side by side.
+// Positions only one fund holds stay folded away below.
+import { useState } from "react";
+import { count, pct } from "@/lib/format";
+import { Card, EmptyState, TickerLink, cx } from "../ui";
+import type { Comparison, Row } from "./compute";
+import type { Side } from "./OverlapSummary";
+import { SeriesBar, Swatch } from "./palette";
+
+const FIRST = 12;
+
+export function SharedHoldings({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
+  const [all, setAll] = useState(false);
+  const rows = all ? cmp.shared : cmp.shared.slice(0, FIRST);
+  const max = Math.max(0.0001, ...cmp.shared.flatMap((r) => r.w));
+  const three = sides.length === 3;
+  const cols = three
+    ? "sm:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))_56px]"
+    : "sm:grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,1fr))]";
+
+  return (
+    <div className="space-y-4">
+      {cmp.shared.length === 0 ? (
+        <EmptyState title="Nothing in common">
+          These portfolios do not share a single listed stock this quarter. Their bets are completely different.
+        </EmptyState>
+      ) : (
+        <Card>
+          <div role="table" aria-label="Shared holdings with each fund's portfolio weight" className="text-[14px]">
+            <div role="rowgroup" className="hidden border-b border-border sm:block">
+              <div role="row" className={cx("grid items-end gap-6 px-6 py-3", cols)}>
+                <span role="columnheader" className="text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Stock</span>
+                {sides.map((s, i) => (
+                  <span key={s.slug} role="columnheader" className="flex min-w-0 items-center gap-2 text-[12px] font-medium text-muted">
+                    <Swatch i={i} />
+                    <span className="truncate">{s.name}</span>
+                  </span>
+                ))}
+                {three && <span role="columnheader" className="text-right text-[12px] font-medium text-muted">Held by</span>}
+              </div>
+            </div>
+            <div role="rowgroup" className="divide-y divide-border">
+              {rows.map((r) => (
+                <SharedRow key={r.k} r={r} sides={sides} max={max} cols={cols} three={three} />
+              ))}
+            </div>
+          </div>
+          {cmp.shared.length > FIRST && (
+            <div className="border-t border-border px-5 py-3 sm:px-6">
+              <button
+                type="button"
+                onClick={() => setAll((v) => !v)}
+                aria-expanded={all}
+                className="press rounded-full px-3 py-1.5 text-[13px] font-medium text-accent hover:bg-accent-soft"
+              >
+                {all ? "Show fewer" : `Show all ${cmp.shared.length} shared stocks`}
+              </button>
+            </div>
+          )}
+        </Card>
+      )}
+
+      <div className="space-y-2">
+        {sides.map((s, i) => (
+          <OnlyIn key={s.slug} side={s} i={i} rows={cmp.only[i]} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SharedRow({ r, sides, max, cols, three }: { r: Row; sides: Side[]; max: number; cols: string; three: boolean }) {
+  return (
+    <div role="row" className={cx("grid grid-cols-1 gap-3 px-5 py-4 sm:items-center sm:gap-6 sm:px-6", cols)}>
+      <div role="cell" className="flex min-w-0 items-center justify-between gap-3">
+        <TickerLink s={r.s} t={r.t} n={r.n} className="text-[14px]" />
+        {three && <span className="num shrink-0 text-[12px] text-muted sm:hidden">{r.held} of 3</span>}
+      </div>
+      {sides.map((s, i) => (
+        <div role="cell" key={s.slug} className="grid min-w-0 grid-cols-[44px_minmax(0,1fr)_56px] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_52px]">
+          <span className="flex items-center gap-1.5 text-[12px] text-muted sm:hidden">
+            <Swatch i={i} />
+            <span className="num">{s.initials}</span>
+          </span>
+          <SeriesBar i={i} value={r.w[i]} max={max} />
+          <span className={cx("num text-right text-[13px]", r.w[i] > 0 ? "text-text" : "text-muted")}>
+            {r.w[i] > 0 ? pct(r.w[i]) : <><span aria-hidden>—</span><span className="sr-only">not held</span></>}
+          </span>
+        </div>
+      ))}
+      {three && <span role="cell" className="num hidden text-right text-[13px] text-muted sm:block">{r.held} of 3</span>}
+    </div>
+  );
+}
+
+const ONLY_FIRST = 15;
+
+function OnlyIn({ side, i, rows }: { side: Side; i: number; rows: Row[] }) {
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const weight = rows.reduce((t, r) => t + r.w[i], 0);
+  const shown = all ? rows : rows.slice(0, ONLY_FIRST);
+  const max = Math.max(0.0001, ...rows.map((r) => r.w[i]));
+  const id = `only-${side.slug}`;
+  return (
+    <Card>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls={id}
+        disabled={rows.length === 0}
+        className="flex w-full items-center gap-3 rounded-[14px] px-5 py-4 text-left transition-colors duration-150 hover:bg-surface-2 disabled:cursor-default disabled:hover:bg-transparent sm:px-6"
+      >
+        <Swatch i={i} />
+        <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-text">Only in {side.name}</span>
+        <span className="num shrink-0 text-[13px] text-muted">
+          {count(rows.length)} <span className="hidden sm:inline">position{rows.length === 1 ? "" : "s"}</span> · {pct(weight)}
+          <span className="hidden sm:inline"> of portfolio</span>
+        </span>
+        {rows.length > 0 && (
+          <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" className={cx("shrink-0 text-muted transition-transform duration-200 ease-[var(--ease-out)]", open && "rotate-180")}>
+            <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+      </button>
+      {open && (
+        <div id={id} className="border-t border-border">
+          <ul className="divide-y divide-border">
+            {shown.map((r) => (
+              <li key={r.k} className="grid grid-cols-[minmax(0,1fr)_minmax(60px,140px)_52px] items-center gap-4 px-5 py-3 sm:px-6">
+                <TickerLink s={r.s} t={r.t} n={r.n} className="text-[13px]" />
+                <SeriesBar i={i} value={r.w[i]} max={max} />
+                <span className="num text-right text-[13px] text-text">{pct(r.w[i])}</span>
+              </li>
+            ))}
+          </ul>
+          {rows.length > ONLY_FIRST && (
+            <div className="border-t border-border px-5 py-3 sm:px-6">
+              <button
+                type="button"
+                onClick={() => setAll((v) => !v)}
+                aria-expanded={all}
+                className="press rounded-full px-3 py-1.5 text-[13px] font-medium text-accent hover:bg-accent-soft"
+              >
+                {all ? "Show fewer" : `Show all ${count(rows.length)}`}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}

@@ -1,0 +1,143 @@
+"use client";
+// Copycat Scorecard: one featured equity curve (summary first), then the full leaderboard (details).
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useMemo, useRef, useState } from "react";
+import { useData } from "@/lib/data";
+import { date, pct } from "@/lib/format";
+import { useReducedMotion } from "@/lib/state";
+import type { Fund, Metrics, ScoreRow } from "@/lib/types";
+import { Card, EmptyState, Label, Skeleton, StyleTag, Term, cx } from "../ui";
+import { FundSelect, HonestyNote, MethodToggle, setMethod, useMethod } from "./controls";
+import Leaderboard from "./Leaderboard";
+import { START_CASH, bestByCagr, curveOf, dollars, excessOf } from "./util";
+
+const ScoreCurveChart = dynamic(() => import("./ScoreCurveChart"), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[280px] w-full sm:h-[340px]" />,
+});
+
+function Tile({ label, value, sub }: { label: React.ReactNode; value: string; sub: React.ReactNode }) {
+  return (
+    <div className="bg-surface px-4 py-5 sm:px-5">
+      <Label>{label}</Label>
+      <div className="num mt-3 text-[24px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[28px]">{value}</div>
+      <div className="mt-2 text-[12px] text-muted">{sub}</div>
+    </div>
+  );
+}
+
+function Tiles({ m }: { m: Metrics }) {
+  const ex = excessOf(m);
+  const wins = m.hit_rate != null ? Math.round(m.hit_rate * m.periods) : null;
+  return (
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[12px] border border-border bg-border lg:grid-cols-4">
+      <Tile
+        label={<Term term="CAGR">CAGR</Term>}
+        value={pct(m.cagr)}
+        sub={
+          ex == null ? <>SPY {pct(m.spy_cagr)}</> : (
+            <>
+              <span className={cx("num", ex >= 0 ? "text-buy" : "text-sell")}>
+                <span aria-hidden className="mr-1 text-[9px]">{ex >= 0 ? "▲" : "▼"}</span>
+                {(Math.abs(ex) * 100).toFixed(1)} pts {ex >= 0 ? "ahead" : "behind"}
+              </span>{" "}
+              · SPY <span className="num">{pct(m.spy_cagr)}</span>
+            </>
+          )
+        }
+      />
+      <Tile label={<>Max <Term term="drawdown">drawdown</Term></>} value={pct(m.max_drawdown)} sub={<>SPY <span className="num">{pct(m.spy_max_drawdown)}</span></>} />
+      <Tile label={<Term term="volatility">Volatility</Term>} value={pct(m.volatility)} sub={<>SPY <span className="num">{pct(m.spy_volatility)}</span> · per year</>} />
+      <Tile
+        label={<Term term="hit rate">Hit rate</Term>}
+        value={pct(m.hit_rate, 0)}
+        sub={wins != null ? <>Beat SPY in <span className="num">{wins}</span> of <span className="num">{m.periods}</span> periods</> : "—"}
+      />
+    </div>
+  );
+}
+
+export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
+  const method = useMethod();
+  const reduced = useReducedMotion();
+  const [picked, setPicked] = useState<string | null>(null);
+  const best = useMemo(() => bestByCagr(rows, method), [rows, method]);
+  const slug = picked ?? best?.slug ?? rows[0]?.slug;
+  const row = rows.find((r) => r.slug === slug);
+  const m = row?.[method];
+  const { data: fund } = useData<Fund>(slug ? `fund/${slug}.json` : null);
+  const curve = curveOf(fund, method);
+  const featured = useRef<HTMLElement>(null);
+
+  const select = (s: string, scroll: boolean) => {
+    setPicked(s);
+    if (scroll) featured.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  };
+
+  if (!rows.length || !row) {
+    return <EmptyState title="No scorecard yet">The copycat backtest has not been computed for any fund yet.</EmptyState>;
+  }
+
+  return (
+    <>
+      <section ref={featured} aria-labelledby="featured" className="mb-20 scroll-mt-24">
+        <h2 id="featured" className="sr-only">Featured copycat</h2>
+        <Card className="p-5 sm:p-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <FundSelect id="score-fund" label="Copy this fund" rows={rows} value={row.slug} onChange={(s) => select(s, false)} className="w-full sm:w-[340px]" />
+            <MethodToggle value={method} onChange={setMethod} />
+          </div>
+
+          {m ? (
+            <>
+              <div className="mt-8 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <span className="num text-[36px] font-medium leading-none tracking-[-0.03em] text-text sm:text-[44px]">{dollars(START_CASH * (1 + m.total_return))}</span>
+                <span className="text-[14px] text-muted">
+                  vs <span className="num text-text">{dollars(START_CASH * (1 + m.spy_total_return))}</span> in <Term term="SPY">SPY</Term>
+                </span>
+              </div>
+              <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                <span>
+                  $10,000 copying <span className="text-text">{row.name}</span>, {date(m.start)} to {date(m.end)} ·{" "}
+                  <span className="num">{m.years.toFixed(1)}</span> years · <span className="num">{m.periods}</span> filings
+                </span>
+                <StyleTag style={row.style} />
+              </p>
+
+              <div className="mt-6">
+                {curve ? (
+                  <ScoreCurveChart curve={curve} name={fund?.name ?? row.name} methodKey={`${fund?.slug}:${method}`} />
+                ) : fund && fund.slug === row.slug ? (
+                  <EmptyState title="No curve for this method">This fund has no weekly copycat curve for this weighting.</EmptyState>
+                ) : (
+                  <Skeleton className="h-[280px] w-full sm:h-[340px]" />
+                )}
+              </div>
+
+              <div className="mt-6">
+                <Tiles m={m} />
+              </div>
+
+              <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-[13px]">
+                <Link href={`/fund/${row.slug}/`} className="font-medium text-text hover:underline hover:underline-offset-4">
+                  What {row.name} owns now →
+                </Link>
+                <Link href={`/battle/?a=${row.slug}`} className="font-medium text-accent hover:underline hover:underline-offset-4">
+                  Race it against another fund →
+                </Link>
+              </div>
+            </>
+          ) : (
+            <div className="mt-6">
+              <EmptyState title="Not enough history">There are not enough filings to copy {row.name} with this weighting.</EmptyState>
+            </div>
+          )}
+        </Card>
+        <HonestyNote className="mt-4" />
+      </section>
+
+      <Leaderboard rows={rows} method={method} onMethod={setMethod} selected={row.slug} onSelect={(s) => select(s, true)} />
+    </>
+  );
+}

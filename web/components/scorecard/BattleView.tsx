@@ -1,0 +1,220 @@
+"use client";
+// Head-to-head: two copycats race each other (and SPY) from the same day and the same $10,000.
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useMemo, useState } from "react";
+import { useData } from "@/lib/data";
+import { pct } from "@/lib/format";
+import { useReducedMotion, useTheme } from "@/lib/state";
+import type { Fund, ScoreRow } from "@/lib/types";
+import { Card, EmptyState, FundAvatar, Skeleton, Term, cx } from "../ui";
+import { FundSelect, HonestyNote, MethodToggle, setMethod, useMethod } from "./controls";
+import { METHOD_LABEL, START_CASH, alignMatchup, bestByCagr, curveOf, dollars, multiple, type Matchup, type Method } from "./util";
+
+const RaceChart = dynamic(() => import("./RaceChart"), {
+  ssr: false,
+  loading: () => <Skeleton className="mt-[50px] h-[300px] w-full sm:h-[380px]" />,
+});
+
+// Mirrors the categorical slots in charts/EChart readColors (series[0], series[1]) for swatches outside the canvas.
+const SWATCH = { dark: ["#4d8dff", "#e76624"], light: ["#2563eb", "#f47230"] };
+
+function defaults(rows: ScoreRow[]): [string, string] {
+  const has = (s: string) => rows.some((r) => r.slug === s);
+  const best = bestByCagr(rows, "equal")?.slug ?? rows[0]?.slug ?? "";
+  const a = has("berkshire-hathaway") ? "berkshire-hathaway" : best;
+  const b = has("pershing-square") && a !== "pershing-square" ? "pershing-square" : rows.find((r) => r.slug !== a)?.slug ?? a;
+  return [a, b];
+}
+
+type Side = { key: "a" | "b" | "spy"; name: string; color: string; final: number; cagr: number; mdd: number; slug?: string; initials?: string };
+
+function Result({ mu, sides }: { mu: Matchup; sides: Side[] }) {
+  const [x, y, spy] = sides;
+  const win = x.final >= y.final ? x : y;
+  const lose = win === x ? y : x;
+  const beat = [x, y].filter((s) => s.final > spy.final);
+  const spyLine =
+    beat.length === 2 ? "Both copies beat SPY over this stretch." :
+    beat.length === 1 ? `Only ${beat[0].name} beat SPY over this stretch.` :
+    "Neither copy beat SPY over this stretch.";
+  return (
+    <Card className="p-5 sm:p-6">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+        <div className="flex min-w-0 items-center gap-4">
+          <FundAvatar initials={win.initials ?? ""} size={48} />
+          <div className="min-w-0">
+            <div className="text-[12px] font-medium uppercase tracking-[0.06em]" style={{ color: win.color }}>
+              <span aria-hidden className="mr-1">✦</span>Winner
+            </div>
+            <div className="mt-1 truncate text-[24px] font-semibold tracking-[-0.02em] text-text sm:text-[28px]">{win.name}</div>
+          </div>
+        </div>
+        <div className="sm:ml-auto sm:text-right">
+          <div className="num text-[28px] font-medium leading-none tracking-[-0.02em] text-text sm:text-[32px]">{multiple(win.final)}</div>
+          <div className="mt-2 text-[13px] text-muted">
+            <span className="num">{pct(win.cagr)}</span> <Term term="CAGR">CAGR</Term> · beat {lose.name} by{" "}
+            <span className="num">{dollars((win.final - lose.final) * START_CASH)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-6 grid grid-cols-3 gap-px overflow-hidden rounded-[12px] border border-border bg-border">
+        {sides.map((s) => (
+          <div key={s.key} className={cx("min-w-0 px-3 py-4 sm:px-5", s === win ? "bg-surface-2" : "bg-surface")}>
+            <div className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
+              <span aria-hidden className={cx("h-[3px] w-3 shrink-0 rounded-full", s.key === "spy" && "opacity-70")} style={{ background: s.color }} />
+              <span className="truncate">{s.name}</span>
+            </div>
+            <div className="num mt-2 text-[17px] font-medium text-text sm:text-[20px]">{dollars(s.final * START_CASH)}</div>
+            <dl className="mt-2 space-y-0.5 text-[12px] text-muted">
+              <div className="flex justify-between gap-2"><dt>Multiple</dt><dd className="num text-text">{multiple(s.final)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>CAGR</dt><dd className="num text-text">{pct(s.cagr)}</dd></div>
+              <div className="hidden justify-between gap-2 sm:flex"><dt>Max drawdown</dt><dd className="num text-text">{pct(s.mdd)}</dd></div>
+            </dl>
+          </div>
+        ))}
+      </div>
+      <p className="mt-4 text-[13px] text-muted">
+        {spyLine} Over <span className="num">{mu.years.toFixed(1)}</span> years, with both curves rebased to $10,000 on the later of their two start dates.
+      </p>
+    </Card>
+  );
+}
+
+export default function BattleView({ rows }: { rows: ScoreRow[] }) {
+  const method = useMethod();
+  const reduced = useReducedMotion();
+  const theme = useTheme();
+  const [[a, b], setPair] = useState<[string, string]>(() => defaults(rows));
+  const [run, setRun] = useState(0); // 0 = on the starting line; each Start increments it
+  const [done, setDone] = useState(false);
+
+  // Deep links: /battle/?a=scion&b=pabrai
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const ok = (s: string | null) => !!s && rows.some((r) => r.slug === s);
+    const qa = q.get("a"), qb = q.get("b");
+    if (!ok(qa) && !ok(qb)) return;
+    const [da, db] = defaults(rows);
+    const na = ok(qa) ? qa! : da;
+    let nb = ok(qb) && qb !== na ? qb! : db;
+    if (nb === na) nb = bestByCagr(rows.filter((r) => r.slug !== na), "equal")?.slug ?? nb;
+    setPair([na, nb]);
+  }, [rows]);
+
+  const reset = () => {
+    setRun(0);
+    setDone(false);
+  };
+  const choose = (na: string, nb: string) => {
+    setPair([na, nb]);
+    reset();
+    const u = new URL(window.location.href);
+    u.searchParams.set("a", na);
+    u.searchParams.set("b", nb);
+    window.history.replaceState(null, "", u.pathname + u.search);
+  };
+  const random = () => {
+    if (rows.length < 2) return;
+    const i = Math.floor(Math.random() * rows.length);
+    let j = Math.floor(Math.random() * (rows.length - 1));
+    if (j >= i) j++;
+    choose(rows[i].slug, rows[j].slug);
+  };
+  const changeMethod = (m: Method) => {
+    setMethod(m);
+    reset();
+  };
+
+  const { data: fa } = useData<Fund>(a ? `fund/${a}.json` : null);
+  const { data: fb } = useData<Fund>(b ? `fund/${b}.json` : null);
+  const ready = fa?.slug === a && fb?.slug === b;
+  const ca = ready ? curveOf(fa, method) : null;
+  const cb = ready ? curveOf(fb, method) : null;
+  const mu = useMemo(() => (ca && cb ? alignMatchup(ca, cb) : null), [ca, cb]);
+  const ra = rows.find((r) => r.slug === a);
+  const rb = rows.find((r) => r.slug === b);
+  const sw = SWATCH[theme];
+
+  const sides: Side[] | null = mu && ra && rb
+    ? [
+      { key: "a", name: ra.name, initials: ra.initials, color: sw[0], final: mu.final.a, cagr: mu.cagr.a, mdd: mu.mdd.a },
+      { key: "b", name: rb.name, initials: rb.initials, color: sw[1], final: mu.final.b, cagr: mu.cagr.b, mdd: mu.mdd.b },
+      { key: "spy", name: "SPY", color: "var(--muted)", final: mu.final.spy, cagr: mu.cagr.spy, mdd: mu.mdd.spy },
+    ]
+    : null;
+  const winner = sides ? (sides[0].final >= sides[1].final ? sides[0] : sides[1]) : null;
+  const racing = run > 0 && !done;
+
+  if (rows.length < 2) {
+    return <EmptyState title="Not enough funds to race">At least two funds need a copycat history before a battle can start.</EmptyState>;
+  }
+
+  return (
+    <>
+      <Card className="p-5 sm:p-6">
+        <div className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <FundSelect id="fund-a" label="Fund A" rows={rows} value={a} disabled={b} swatch={sw[0]} onChange={(s) => choose(s, b)} />
+          <span className="hidden h-10 items-center text-[13px] font-medium text-muted sm:flex" aria-hidden>vs</span>
+          <FundSelect id="fund-b" label="Fund B" rows={rows} value={b} disabled={a} swatch={sw[1]} onChange={(s) => choose(a, s)} />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <MethodToggle value={method} onChange={changeMethod} />
+            <button type="button" onClick={random} className="press inline-flex h-9 items-center rounded-full border border-border px-4 text-[13px] font-medium text-text hover:border-border-strong">
+              Random matchup
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setDone(false);
+              setRun((r) => r + 1);
+            }}
+            disabled={!mu || racing}
+            className="press inline-flex h-10 items-center rounded-full bg-accent px-5 text-[14px] font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {racing ? "Racing…" : run > 0 ? "Race again" : "Start race"}
+          </button>
+        </div>
+
+        <div className="mt-8">
+          {mu && ra && rb ? (
+            <RaceChart mu={mu} names={[ra.name, rb.name]} run={run} onDone={() => setDone(true)} />
+          ) : ready ? (
+            <EmptyState title="No copycat history for this pair">One of these funds has no {METHOD_LABEL[method].toLowerCase()} curve yet. Try another matchup.</EmptyState>
+          ) : (
+            <Skeleton className="mt-[50px] h-[300px] w-full sm:h-[380px]" />
+          )}
+        </div>
+      </Card>
+
+      <p className="sr-only" aria-live="polite">
+        {done && winner && sides ? `${winner.name} wins with ${multiple(winner.final)}, ${pct(winner.cagr)} a year. SPY returned ${multiple(sides[2].final)}.` : ""}
+      </p>
+
+      <div className="mt-4">
+        <AnimatePresence mode="wait" initial={false}>
+          {done && mu && sides ? (
+            <motion.div
+              key={`result-${run}`}
+              initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1, transition: { duration: 0.25, ease: [0.23, 1, 0.32, 1] } }}
+              exit={{ opacity: 0, transition: { duration: 0.12, ease: [0.23, 1, 0.32, 1] } }}
+              style={{ transformOrigin: "50% 0%" }}
+            >
+              <Result mu={mu} sides={sides} />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
+      <HonestyNote className="mt-4" />
+      <p className="mt-2 max-w-3xl text-[12px] leading-relaxed text-muted">
+        Each copy holds the fund&apos;s top 10 common stocks, bought at the close of the next trading day after every 13F filing.
+        See every fund ranked on the <Link href="/scorecard/" className="text-text underline decoration-border-strong underline-offset-4 hover:decoration-text">Copycat Scorecard</Link>.
+      </p>
+    </>
+  );
+}

@@ -1,0 +1,114 @@
+"use client";
+// One move, one card: who, what, how much, and a one-line summary. Built to read well as a screenshot.
+import Link from "next/link";
+import { quarterLabel } from "@/lib/format";
+import type { QuarterMove } from "@/lib/types";
+import { ChangeChip, FundAvatar, cx } from "../ui";
+import { cusipOf, figure, weightLine } from "./kinds";
+
+export interface FundLite {
+  name: string;
+  initials: string;
+}
+
+export function EtfTag({ className }: { className?: string }) {
+  return (
+    <span
+      title="Index fund or ETF"
+      className={cx("inline-flex h-[20px] shrink-0 items-center rounded-full border border-border px-1.5 text-[10px] font-semibold tracking-[0.06em] text-muted", className)}
+    >
+      ETF
+    </span>
+  );
+}
+
+export function MoveCard({ m, fund, quarter, busy, onShare, enter }: {
+  m: QuarterMove;
+  fund: FundLite;
+  quarter: string;
+  busy: boolean;
+  onShare: (m: QuarterMove) => void;
+  /** first-view entrance delay in ms; undefined = no entrance */
+  enter?: number;
+}) {
+  const fig = figure(m);
+  const cusip = cusipOf(m.k);
+  const title = m.t ?? m.n;
+  return (
+    <article
+      className={cx("flex h-full flex-col rounded-[14px] border border-border bg-surface p-5", enter != null && "mv-in")}
+      style={enter != null ? ({ ["--d" as string]: `${enter}ms` } as React.CSSProperties) : undefined}
+    >
+      <div className="flex items-center gap-3">
+        <FundAvatar initials={fund.initials} size={32} />
+        <Link href={`/fund/${m.f}/`} className="min-w-0 flex-1 truncate rounded text-[14px] font-medium text-text hover:underline hover:decoration-border-strong hover:underline-offset-4">
+          {fund.name}
+        </Link>
+        <ChangeChip c={m.c} />
+      </div>
+
+      <div className="mt-6 min-w-0">
+        <div className="flex h-8 min-w-0 items-center gap-2">
+          {m.s ? (
+            <Link href={`/stock/${m.s}/`} className={cx("min-w-0 truncate rounded hover:underline hover:decoration-border-strong hover:underline-offset-4", titleCls(!!m.t))}>
+              {title}
+            </Link>
+          ) : (
+            <span className={cx("min-w-0 truncate", titleCls(!!m.t))}>{title}</span>
+          )}
+          {m.etf && <EtfTag />}
+        </div>
+        <div className="mt-1 truncate text-[13px] text-muted">
+          {m.t ? m.n : cusip ? <span className="num">CUSIP {cusip}</span> : <span aria-hidden>&nbsp;</span>}
+        </div>
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="num text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{fig.value}</span>
+        <span className="num text-[12px] text-muted">{fig.label}</span>
+      </div>
+
+      <p className="mt-4 text-[13px] leading-relaxed text-muted">{m.text}</p>
+
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-4">
+        <span className="num min-w-0 truncate text-[12px] text-muted">
+          {quarterLabel(quarter)} · {weightLine(m)}
+        </span>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onShare(m)}
+          aria-label={`Download a share image of this move: ${m.text}`}
+          className="press -my-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border px-3 text-[12px] font-medium text-muted hover:border-border-strong hover:text-text disabled:opacity-60"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {busy ? "Rendering…" : "Share"}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function titleCls(ticker: boolean) {
+  return ticker
+    ? "num text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-text"
+    : "text-[20px] font-semibold leading-[1.4] tracking-[-0.015em] text-text";
+}
+
+export function MoveCardSkeleton() {
+  return (
+    <div className="rounded-[14px] border border-border bg-surface p-5">
+      <div className="flex items-center gap-3">
+        <span className="skeleton h-8 w-8 rounded-[10px]" aria-hidden />
+        <span className="skeleton h-4 flex-1" aria-hidden />
+      </div>
+      <div className="skeleton mt-6 h-8 w-24" aria-hidden />
+      <div className="skeleton mt-2 h-4 w-40" aria-hidden />
+      <div className="skeleton mt-5 h-8 w-32" aria-hidden />
+      <div className="skeleton mt-4 h-10" aria-hidden />
+      <div className="skeleton mt-5 h-4 w-44" aria-hidden />
+    </div>
+  );
+}

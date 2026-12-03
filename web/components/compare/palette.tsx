@@ -1,0 +1,27 @@
+// The comparison palette as CSS variables, so swatches, bars and the Venn match the charts in both
+// themes without a hydration flash. Values mirror ChartColors.series in components/charts/EChart.tsx.
+export const SERIES_VARS = ["var(--cmp-0)", "var(--cmp-1)", "var(--cmp-2)"];
+
+export function SeriesStyle() {
+  return (
+    <style>{`
+      :root{--cmp-0:#4d8dff;--cmp-1:#e76624;--cmp-2:#00a888}
+      [data-theme="light"]{--cmp-0:#2563eb;--cmp-1:#f47230;--cmp-2:#00b894}
+    `}</style>
+  );
+}
+
+/** Colour swatch + text label: the fund's colour is never the only way to tell funds apart. */
+export function Swatch({ i, className = "" }: { i: number; className?: string }) {
+  return <span aria-hidden className={`inline-block h-2.5 w-2.5 shrink-0 rounded-[3px] ${className}`} style={{ background: SERIES_VARS[i] }} />;
+}
+
+/** A thin horizontal bar in a fund's series colour. */
+export function SeriesBar({ i, value, max }: { i: number; value: number; max: number }) {
+  const w = max > 0 && value > 0 ? Math.max(2, Math.min(100, (value / max) * 100)) : 0;
+  return (
+    <span aria-hidden className="block h-[6px] w-full overflow-hidden rounded-full bg-surface-3">
+      <span className="block h-full rounded-full" style={{ width: `${w}%`, background: SERIES_VARS[i] }} />
+    </span>
+  );
+}

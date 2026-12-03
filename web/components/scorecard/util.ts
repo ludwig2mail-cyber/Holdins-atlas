@@ -1,0 +1,204 @@
+// Pure helpers for the Copycat Scorecard and Battles: sorting keys, curve alignment, axis scaling, label spreading.
+import type { Fund, Metrics, ScoreRow } from "@/lib/types";
+
+export type Method = "equal" | "value";
+export const METHOD_LABEL: Record<Method, string> = { equal: "Equal-weighted", value: "Value-weighted" };
+export type Curve = [string, number, number][];
+
+/** Growth of this much money is what every chart and figure shows. */
+export const START_CASH = 10_000;
+
+export function curveOf(f: Fund | undefined, m: Method): Curve | null {
+  const c = f?.score?.[m]?.curve;
+  return c && c.length >= 2 ? c : null;
+}
+
+/** "$27,431" — full dollars for tooltips. */
+export function dollars(v: number): string {
+  return `$${Math.round(v).toLocaleString("en-US")}`;
+}
+/** "$27.4K" — compact dollars for axes and line labels. */
+export function kDollars(v: number): string {
+  if (Math.abs(v) >= 1e6) return `$${(v / 1e6).toFixed(2).replace(/\.?0+$/, "")}M`;
+  if (Math.abs(v) >= 1e3) return `$${(v / 1e3).toFixed(v >= 1e5 ? 0 : 1).replace(/\.0$/, "")}K`;
+  return `$${Math.round(v)}`;
+}
+/** "×2.85" */
+export function multiple(v: number): string {
+  return `×${v.toFixed(2)}`;
+}
+
+// ---------------- leaderboard sorting ----------------
+export type SortKey = "cagr" | "excess" | "total" | "mdd" | "vol" | "hit";
+export const SORT_LABEL: Record<SortKey, string> = {
+  cagr: "CAGR",
+  excess: "Excess vs SPY",
+  total: "Total return",
+  mdd: "Max drawdown",
+  vol: "Volatility",
+  hit: "Hit rate",
+};
+/** Which direction counts as "best first" when a column is first clicked. */
+export const BEST_DESC: Record<SortKey, boolean> = { cagr: true, excess: true, total: true, mdd: true, vol: false, hit: true };
+
+export function excessOf(m: Metrics | undefined): number | null {
+  return m && m.cagr != null && m.spy_cagr != null ? m.cagr - m.spy_cagr : null;
+}
+
+export function metricValue(m: Metrics | undefined, k: SortKey): number | null {
+  if (!m) return null;
+  switch (k) {
+    case "cagr": return m.cagr;
+    case "excess": return excessOf(m);
+    case "total": return m.total_return;
+    case "mdd": return m.max_drawdown; // negative: closer to zero is better
+    case "vol": return m.volatility;
+    case "hit": return m.hit_rate;
+  }
+}
+
+export function sortRows(rows: ScoreRow[], method: Method, key: SortKey, desc: boolean): ScoreRow[] {
+  return [...rows].sort((a, b) => {
+    const x = metricValue(a[method], key);
+    const y = metricValue(b[method], key);
+    if (x == null && y == null) return a.name.localeCompare(b.name);
+    if (x == null) return 1; // missing values always last
+    if (y == null) return -1;
+    return desc ? y - x : x - y;
+  });
+}
+
+export function bestByCagr(rows: ScoreRow[], method: Method): ScoreRow | undefined {
+  return sortRows(rows, method, "cagr", true)[0];
+}
+
+// ---------------- axis scaling ----------------
+/** Nice, round y-axis bounds so the chart and our label maths agree on the pixel mapping. */
+export function niceRange(lo: number, hi: number, ticks = 4): { min: number; max: number; step: number } {
+  const span = Math.max(hi - lo, 1e-9);
+  const raw = span / ticks;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((s) => s * mag).find((s) => s >= raw) ?? 10 * mag;
+  return { min: Math.floor(lo / step) * step, max: Math.ceil(hi / step) * step, step };
+}
+
+/**
+ * Direct labels at the line ends must never collide. Given each label's value, the axis range and the
+ * plot height in px, return a vertical pixel offset per label (positive = down) so labels sit >= gap apart.
+ */
+export function spreadLabels(values: number[], min: number, max: number, plotH: number, gap: number): number[] {
+  const ys = values.map((v) => plotH * (1 - (v - min) / (max - min || 1)));
+  const order = ys.map((y, i) => [y, i] as const).sort((a, b) => a[0] - b[0]);
+  const placed: number[] = [];
+  for (let j = 0; j < order.length; j++) {
+    const y = order[j][0];
+    placed.push(j === 0 ? y : Math.max(y, placed[j - 1] + gap));
+  }
+  // if pushed below the plot, slide the whole stack back up
+  const overflow = placed[placed.length - 1] - plotH;
+  if (overflow > 0) for (let j = 0; j < placed.length; j++) placed[j] -= overflow;
+  for (let j = 1; j < placed.length; j++) if (placed[j] < placed[j - 1] + gap) placed[j] = placed[j - 1] + gap;
+  const out = new Array<number>(values.length).fill(0);
+  order.forEach(([y, i], j) => (out[i] = placed[j] - y));
+  return out;
+}
+
+// ---------------- battles ----------------
+export interface Matchup {
+  start: string;
+  end: string;
+  years: number;
+  /** [timestamp ms, growth of $1] — all three start at exactly 1 on `start` */
+  a: [number, number][];
+  b: [number, number][];
+  spy: [number, number][];
+  final: { a: number; b: number; spy: number };
+  cagr: { a: number; b: number; spy: number };
+  mdd: { a: number; b: number; spy: number };
+}
+
+const ts = (d: string) => Date.parse(d + "T00:00:00Z");
+
+/** Linear interpolation of column `col` at time t (curve is ascending by date). */
+function valueAt(rows: [number, number][], t: number): number {
+  if (t <= rows[0][0]) return rows[0][1];
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i][0] >= t) {
+      const [t0, v0] = rows[i - 1];
+      const [t1, v1] = rows[i];
+      return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0 || 1);
+    }
+  }
+  return rows[rows.length - 1][1];
+}
+
+/** Rebase a series to 1 at time s, keeping only points after s. */
+function rebase(rows: [number, number][], s: number): [number, number][] {
+  const base = valueAt(rows, s);
+  return [[s, 1] as [number, number], ...rows.filter((r) => r[0] > s).map((r) => [r[0], r[1] / base] as [number, number])];
+}
+
+function maxDrawdown(rows: [number, number][]): number {
+  let peak = -Infinity;
+  let worst = 0;
+  for (const [, v] of rows) {
+    peak = Math.max(peak, v);
+    worst = Math.min(worst, v / peak - 1);
+  }
+  return worst;
+}
+
+/** Align two copycat curves on the later of their start dates and rebase both (and SPY) to 1 there. */
+export function alignMatchup(ca: Curve, cb: Curve): Matchup {
+  const ra = ca.map((r) => [ts(r[0]), r[1]] as [number, number]);
+  const rb = cb.map((r) => [ts(r[0]), r[1]] as [number, number]);
+  const later = ra[0][0] >= rb[0][0] ? ca : cb;
+  const s = Math.max(ra[0][0], rb[0][0]);
+  const spyRaw = later.map((r) => [ts(r[0]), r[2]] as [number, number]);
+  const a = rebase(ra, s);
+  const b = rebase(rb, s);
+  const spy = rebase(spyRaw, s);
+  const endT = Math.min(a[a.length - 1][0], b[b.length - 1][0], spy[spy.length - 1][0]);
+  const clip = (r: [number, number][]) => r.filter((p) => p[0] <= endT);
+  const A = clip(a), B = clip(b), S = clip(spy);
+  const years = (endT - s) / (365.25 * 86_400_000);
+  const fin = (r: [number, number][]) => r[r.length - 1][1];
+  const cg = (v: number) => (years > 0 ? v ** (1 / years) - 1 : 0);
+  const final = { a: fin(A), b: fin(B), spy: fin(S) };
+  return {
+    start: new Date(s).toISOString().slice(0, 10),
+    end: new Date(endT).toISOString().slice(0, 10),
+    years,
+    a: A,
+    b: B,
+    spy: S,
+    final,
+    cagr: { a: cg(final.a), b: cg(final.b), spy: cg(final.spy) },
+    mdd: { a: maxDrawdown(A), b: maxDrawdown(B), spy: maxDrawdown(S) },
+  };
+}
+
+/** Points revealed up to time t, plus an interpolated point exactly at t so lines grow smoothly. */
+export function revealUntil(rows: [number, number][], t: number): [number, number][] {
+  if (t >= rows[rows.length - 1][0]) return rows;
+  let lo = 0, hi = rows.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (rows[mid][0] <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  const out = rows.slice(0, lo + 1);
+  const next = rows[lo + 1];
+  if (next && t > rows[lo][0]) {
+    const [t0, v0] = rows[lo];
+    out.push([t, v0 + ((next[1] - v0) * (t - t0)) / (next[0] - t0)]);
+  }
+  return out;
+}
+
+/** Total return with thousands separators: "+1,024%". */
+export function totalPct(v: number | null | undefined): string {
+  if (v == null || !isFinite(v)) return "—";
+  const s = `${Math.abs(v * 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}%`;
+  return v > 0 ? `+${s}` : v < 0 ? `−${s}` : s;
+}
