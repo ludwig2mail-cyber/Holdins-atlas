@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { quarterLabel } from "@/lib/format";
 import { setTheme, useQuarter, useTheme } from "@/lib/state";
 import { cx } from "../ui";
@@ -25,7 +25,7 @@ export function QuarterSelector({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex items-center rounded-full border border-border bg-surface">
       <button type="button" onClick={() => step(-1)} disabled={i <= 0} aria-label="Previous quarter"
-        className={cx("press h-8 w-8", compact ? "hidden sm:flex" : "flex", " items-center justify-center rounded-full text-muted hover:text-text disabled:opacity-30")}>
+        className={cx("press h-8 w-8 items-center justify-center rounded-full text-muted hover:text-text disabled:opacity-30", compact ? "hidden sm:flex" : "flex")}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m15 6-6 6 6 6" /></svg>
       </button>
       <label className="relative">
@@ -33,7 +33,7 @@ export function QuarterSelector({ compact = false }: { compact?: boolean }) {
         <select
           value={quarter}
           onChange={(e) => setQuarter(e.target.value)}
-          className={cx("num h-8 cursor-pointer appearance-none bg-transparent text-center text-[13px] font-medium text-text outline-none", compact ? "w-[72px]" : "w-[84px]")}
+          className={cx("num h-10 cursor-pointer appearance-none rounded-full bg-transparent text-center text-[13px] font-medium text-text sm:h-8", compact ? "w-[80px] sm:w-[72px]" : "w-[84px]")}
         >
           {[...quarters].reverse().map((q) => (
             <option key={q} value={q} className="bg-surface text-text">{quarterLabel(q)}</option>
@@ -53,7 +53,7 @@ function ThemeToggle({ className }: { className?: string }) {
   return (
     <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
       aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-      className={cx("press h-8 w-8", className ?? "flex", " items-center justify-center rounded-full border border-border text-muted hover:text-text")}>
+      className={cx("press h-8 w-8 items-center justify-center rounded-full border border-border text-muted hover:border-border-strong hover:text-text", className ?? "flex")}>
       {theme === "dark" ? (
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
       ) : (
