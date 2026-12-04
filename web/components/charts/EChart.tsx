@@ -7,7 +7,7 @@ import { GridComponent, MarkLineComponent, MarkPointComponent, TooltipComponent 
 import { LabelLayout, LegacyGridContainLabel } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
 import type { EChartsCoreOption, EChartsType } from "echarts/core";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion, useTheme } from "@/lib/state";
 
 // LabelLayout powers `labelLayout` (treemap label fitting, bubble-label hideOverlap); without it ECharts 6 ignores the
@@ -134,8 +134,18 @@ export default function EChart({ option, deps, className, style, ariaLabel, onEv
     evRef.current = onEvents;
   });
 
+  // A chart starts (init + first draw, the costly part) only once it nears the viewport, so a page with many charts
+  // doesn't render them all in one long task after its data arrives.
+  const [near, setNear] = useState(false);
   useEffect(() => {
-    if (!el.current) return;
+    if (!el.current || near) return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "400px 0px" });
+    io.observe(el.current);
+    return () => io.disconnect();
+  }, [near]);
+
+  useEffect(() => {
+    if (!el.current || !near) return;
     const inst = echarts.init(el.current, undefined, { renderer: "canvas" });
     chart.current = inst;
     const ro = new ResizeObserver(() => inst.resize());
@@ -147,7 +157,7 @@ export default function EChart({ option, deps, className, style, ariaLabel, onEv
       chart.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [near]);
 
   useEffect(() => {
     const inst = chart.current;
@@ -158,7 +168,7 @@ export default function EChart({ option, deps, className, style, ariaLabel, onEv
     const tooltip = own.tooltip && !Array.isArray(own.tooltip) ? { ...(base.tooltip as object), ...(own.tooltip as object) } : base.tooltip;
     inst.setOption(resolveFonts({ ...base, ...own, tooltip }, new Map()), { notMerge: !!notMerge, lazyUpdate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [theme, reduced, notMerge, ...deps]);
+  }, [near, theme, reduced, notMerge, ...deps]);
 
   useEffect(() => {
     const inst = chart.current;
@@ -170,7 +180,7 @@ export default function EChart({ option, deps, className, style, ariaLabel, onEv
       if (!inst.isDisposed()) names.forEach((n) => inst.off(n));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onEvents ? Object.keys(onEvents).join() : ""]);
+  }, [near, onEvents ? Object.keys(onEvents).join() : ""]);
 
   return <div ref={el} role="img" aria-label={ariaLabel} className={className} style={style} />;
 }
