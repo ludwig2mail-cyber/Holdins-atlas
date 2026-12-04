@@ -4,6 +4,7 @@
 import { useRouter } from "next/navigation";
 import EChart, { tipRow, tipTitle, type ChartColors } from "./EChart";
 import { money, pct } from "@/lib/format";
+import { useReducedMotion } from "@/lib/state";
 import type { ChangeType, Tile } from "@/lib/types";
 import { shortName } from "../fund/util";
 
@@ -56,6 +57,7 @@ export default function Treemap({ tiles, height = 380, ariaLabel, linkStocks = t
   anonymous?: boolean;
 }) {
   const router = useRouter();
+  const reduced = useReducedMotion();
   const key = tiles.map((t) => `${t.t ?? t.n}:${t.w}`).join("|");
   return (
     <EChart
@@ -91,7 +93,8 @@ export default function Treemap({ tiles, height = 380, ariaLabel, linkStocks = t
             height: "100%",
             top: 0, left: 0, right: 0, bottom: 0,
             squareRatio: 1.2,
-            animationDurationUpdate: 500,
+            // the series setting outranks the base option's, so reduced motion has to be honoured here too
+            animationDurationUpdate: reduced ? 0 : 500,
             animationEasingUpdate: "cubicInOut",
             animationDelay: (i: number) => Math.round(260 * Math.sqrt(i / Math.max(1, n))),
             itemStyle: { borderColor: c.surface, borderWidth: 2, gapWidth: 2, borderRadius: 6 },

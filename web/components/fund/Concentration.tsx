@@ -39,7 +39,7 @@ export function Concentration({ fq, slug }: { fq: FundQuarter; slug: string }) {
       <SectionHeading
         id="concentration"
         title="How concentrated"
-        sub={<>Compared with the {peers ? peers.length : "other"} tracked funds that filed for {quarterLabel(fq.q)}.</>}
+        sub={<>Compared with the {peers ? `${peers.length} other` : "other"} tracked funds that filed for {quarterLabel(fq.q)}.</>}
       />
       <Card className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <div className="p-6">

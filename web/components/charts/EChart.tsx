@@ -146,10 +146,19 @@ export default function EChart({ option, deps, className, style, ariaLabel, onEv
 
   useEffect(() => {
     if (!el.current || !near) return;
-    const inst = echarts.init(el.current, undefined, { renderer: "canvas" });
+    const node = el.current;
+    const inst = echarts.init(node, undefined, { renderer: "canvas" });
     chart.current = inst;
-    const ro = new ResizeObserver(() => inst.resize());
-    ro.observe(el.current);
+    // A ResizeObserver reports once as soon as it observes; resize() re-renders with no animation, which would cut
+    // the draw-in short. So resize only when the size really changed.
+    let size = `${node.clientWidth}x${node.clientHeight}`;
+    const ro = new ResizeObserver(() => {
+      const next = `${node.clientWidth}x${node.clientHeight}`;
+      if (next === size) return;
+      size = next;
+      inst.resize();
+    });
+    ro.observe(node);
     onReady?.(inst);
     return () => {
       ro.disconnect();
