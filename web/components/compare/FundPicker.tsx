@@ -96,7 +96,7 @@ export function FundPicker({ funds, value, slot, taken, onPick, onRemove, placeh
           onClick={() => (open ? close(false) : openMenu())}
           aria-haspopup="listbox"
           aria-expanded={open}
-          aria-label={current ? `Fund ${slot + 1}: ${current.name}. Change fund` : placeholder ?? "Pick a fund"}
+          aria-label={current ? `${[current.name, current.manager].filter(Boolean).join(", ")}. Fund ${slot + 1}, change fund` : placeholder ?? "Pick a fund"}
           className={cx(
             "press flex h-14 w-full min-w-0 items-center gap-3 rounded-[14px] border bg-surface px-3 text-left",
             open ? "border-border-strong" : "border-border hover:border-border-strong",

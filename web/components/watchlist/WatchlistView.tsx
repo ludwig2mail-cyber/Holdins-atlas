@@ -67,39 +67,40 @@ export default function WatchlistView({ funds }: { funds: WatchFund[] }) {
           quarter={meta.latestQuarter}
           filed={meta.latestFilingDate}
           extra={
-            mounted && empty
+            !mounted || empty
               ? undefined
               : `each card uses its own newest filing; "New filing" = filed in the ${FRESH_DAYS} days before the last data update`
           }
         />
       </div>
 
-      {!mounted ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-[320px]" />
-          ))}
+      {!mounted || empty ? (
+        // The static HTML already holds the empty state (the common first visit), so it paints at once and stays the
+        // same DOM once localStorage is read; a reader with starred items sees a skeleton instead (WATCHLIST_SCRIPT).
+        <div>
+          {!mounted && <Skeleton className="wl-skel h-[328px] sm:h-[256px]" />}
+          <div className={mounted ? undefined : "wl-empty"}>
+            <EmptyState title="Nothing on your watchlist yet">
+              Press{" "}
+              <span className="mx-0.5 inline-flex h-6 items-center gap-1.5 rounded-full border border-border px-2 align-middle text-[12px] font-medium text-text">
+                <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z" strokeLinejoin="round" />
+                </svg>
+                Watch
+              </span>{" "}
+              on any fund or stock page to follow it here. Each card shows what changed in the newest 13F filing, and flags filings that
+              just came in.
+              <span className="mt-6 flex flex-col items-stretch gap-3 sm:flex-row sm:justify-center">
+                <Link href="/funds/" className="press inline-flex h-10 items-center justify-center rounded-full bg-accent px-4 text-[14px] font-medium text-on-accent hover:brightness-110">
+                  Browse funds
+                </Link>
+                <Link href="/consensus/" className="press inline-flex h-10 items-center justify-center rounded-full border border-border px-4 text-[14px] font-medium text-text hover:border-border-strong">
+                  Open the Consensus Board
+                </Link>
+              </span>
+            </EmptyState>
+          </div>
         </div>
-      ) : empty ? (
-        <EmptyState title="Nothing on your watchlist yet">
-          Press{" "}
-          <span className="mx-0.5 inline-flex h-6 items-center gap-1.5 rounded-full border border-border px-2 align-middle text-[12px] font-medium text-text">
-            <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2">
-              <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z" strokeLinejoin="round" />
-            </svg>
-            Watch
-          </span>{" "}
-          on any fund or stock page to follow it here. Each card shows what changed in the newest 13F filing, and flags filings that
-          just came in.
-          <span className="mt-6 flex flex-col items-stretch gap-3 sm:flex-row sm:justify-center">
-            <Link href="/funds/" className="press inline-flex h-10 items-center justify-center rounded-full bg-accent px-4 text-[14px] font-medium text-on-accent hover:brightness-110">
-              Browse funds
-            </Link>
-            <Link href="/consensus/" className="press inline-flex h-10 items-center justify-center rounded-full border border-border px-4 text-[14px] font-medium text-text hover:border-border-strong">
-              Open the Consensus Board
-            </Link>
-          </span>
-        </EmptyState>
       ) : (
         <>
           {fundIds.length > 0 && (
@@ -107,7 +108,7 @@ export default function WatchlistView({ funds }: { funds: WatchFund[] }) {
               <SectionHeading
                 id="wl-funds"
                 title={`Funds (${fundIds.length})`}
-                sub="Reported value and the moves in each fund's newest 13F filing."
+                sub="Stock portfolio value and the moves in each fund's newest 13F filing."
               />
               <ul className="relative grid gap-4 md:grid-cols-2">
                 <AnimatePresence initial={false} mode="popLayout" custom={instant}>

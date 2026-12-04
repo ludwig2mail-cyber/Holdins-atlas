@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { pct, quarterLabel } from "@/lib/format";
 import type { Fund } from "@/lib/types";
 import { SectionHeading, Skeleton, Term } from "../ui";
-import { historyStart, historyZoom } from "./util";
+import { historyStart, historyZoom, shortName } from "./util";
 
 const HistoryChart = dynamic(() => import("./HistoryChart"), {
   ssr: false,
@@ -12,7 +12,18 @@ const HistoryChart = dynamic(() => import("./HistoryChart"), {
 });
 
 export function HistorySection({ fund, q, name }: { fund: Fund | undefined; q: string; name: string }) {
-  const full = fund?.history;
+  const raw = fund?.history;
+  // The export cuts a tickerless holding's label to 14 characters ("Norwegian Crui"); name it from the latest
+  // treemap's filed name instead, shortened on a word boundary ("Norwegian Cruise").
+  const lastQ = raw?.rows[raw.rows.length - 1]?.q;
+  const full = raw && {
+    ...raw,
+    labels: raw.labels.map((l, i) => {
+      const k = raw.keys[i];
+      const n = k.startsWith("CUSIP:") ? fund?.treemaps[lastQ ?? ""]?.find((t) => t.k === k)?.n : undefined;
+      return n ? shortName(n) : l;
+    }),
+  };
   // Crop a long run of leading quarters in which none of today's top 10 was held (Scion turned its book over).
   const start = full ? historyStart(full.rows, q) : 0;
   const h = full && start ? { ...full, rows: full.rows.slice(start) } : full;
@@ -21,6 +32,8 @@ export function HistorySection({ fund, q, name }: { fund: Fund | undefined; q: s
   const first = h?.rows[0]?.q;
   const last = h?.rows[h.rows.length - 1]?.q;
   const zoom = h ? historyZoom(h.rows) : null;
+  // the real peak, not the axis maximum it was rounded up to
+  const peak = h ? Math.max(0, ...h.rows.map((r) => r.w.reduce((a, b) => a + b, 0))) : 0;
   return (
     <section aria-labelledby="history" className="mb-20">
       <SectionHeading
@@ -32,7 +45,7 @@ export function HistorySection({ fund, q, name }: { fund: Fund | undefined; q: s
             {first && last ? <> from {quarterLabel(first)} to {quarterLabel(last)}</> : null}
             {firstHeld ? <>; none of them was held before {quarterLabel(firstHeld)}</> : null}.{" "}
             {zoom
-              ? <>They never added up to more than <span className="num">{pct(zoom, 0)}</span> of the portfolio, so the axis is zoomed to them and everything else is left off the chart.</>
+              ? <>They never added up to more than <span className="num">{pct(peak, 1)}</span> of the portfolio, so the axis is zoomed to them and everything else is left off the chart.</>
               : <>Everything else is grouped.</>}{" "}
             The dashed line marks {quarterLabel(q)}.
           </>

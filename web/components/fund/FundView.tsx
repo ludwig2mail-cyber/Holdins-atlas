@@ -88,7 +88,7 @@ function FundHeader({ entry, fq, fund, notice }: { entry: FundIndexEntry; fq: Fu
           <span className="text-[0.55em] tracking-normal text-muted">, {fq.filedAt.slice(0, 4)}</span>
         </>
       ),
-      sub: <>Quarter ended <span className="num">{date(fq.period)}</span>{amended ? <> · amended <span className="num">{date(fq.lastFiledAt)}</span></> : null}</>,
+      sub: <>Quarter ended <span className="whitespace-nowrap">{date(fq.period)}</span>{amended ? <> · amended <span className="whitespace-nowrap">{date(fq.lastFiledAt)}</span></> : null}</>,
     },
     {
       label: "SEC CIK",
@@ -153,7 +153,7 @@ function FundHeader({ entry, fq, fund, notice }: { entry: FundIndexEntry; fq: Fu
           <div className="mt-14 grid grid-cols-[300px_1fr] gap-16">
             <div>
               <div style={{ fontSize: 16, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Stock portfolio</div>
-              <div className="num" style={{ fontSize: 64, fontWeight: 500, marginTop: 12, lineHeight: 1 }}>{money(fq.stockValue)}</div>
+              <div className="fig" style={{ fontSize: 64, fontWeight: 500, marginTop: 12, lineHeight: 1, letterSpacing: "-0.02em" }}>{money(fq.stockValue)}</div>
               <div style={{ fontSize: 20, color: "var(--muted)", marginTop: 14 }}>{count(fq.n)} stock positions</div>
             </div>
             <div className="flex flex-col gap-4">

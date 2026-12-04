@@ -89,17 +89,18 @@ export default function MovesBoard({ initial }: {
     );
   }, [sharing, shownQ]);
 
-  const info = meta.quarterInfo[quarter];
+  // the note describes the quarter of the cards on screen (useData keeps the previous quarter while the next loads)
+  const info = meta.quarterInfo[shownQ];
   // most recent original filing among tracked funds for this quarter (funds.json `f`)
   const lastFiled = useMemo(() => {
-    if (!fundList) return quarter === initial?.q ? initial.lastFiled : null;
+    if (!fundList) return shownQ === initial?.q ? initial.lastFiled : null;
     let max = "";
     for (const f of fundList ?? []) {
-      const d = f.q[quarter]?.f;
+      const d = f.q[shownQ]?.f;
       if (d && d > max) max = d;
     }
     return max || null;
-  }, [fundList, quarter, initial]);
+  }, [fundList, shownQ, initial]);
   const list = (data?.moves[kind] ?? []).slice(0, MAX);
   const shown = expanded ? list : list.slice(0, PREVIEW);
   const firstQuarter = data && meta.quarters[0] === data.q;
@@ -109,7 +110,7 @@ export default function MovesBoard({ initial }: {
     <>
       <div className="mb-8 space-y-5">
         <DataNote
-          quarter={quarter}
+          quarter={shownQ}
           extra={
             info ? (
               <>
@@ -196,9 +197,10 @@ export default function MovesBoard({ initial }: {
 
       <footer className="mt-16 space-y-2 border-t border-border pt-6">
         <p className="text-[12px] leading-relaxed text-muted">
-          Ranked by the change in reported position value since each fund&apos;s previous{" "}
-          <Term term="13F">13F</Term> filing, so price moves count as well as shares bought or sold. Share changes are
-          split-adjusted. Stock positions only; <Term term="options">options</Term> are excluded. Index funds and ETFs are
+          Ranked by dollars, from each fund&apos;s <Term term="13F">13F</Term> filings: a new position at its reported
+          quarter-end value, an exit at its value in the previous filing, and an increase or cut as the shares bought or
+          sold valued at the quarter-end price, so a price move alone never counts as buying or selling. Share changes
+          are split-adjusted. Stock positions only; <Term term="options">options</Term> are excluded. Index funds and ETFs are
           tagged. Historical data, not investment advice.
         </p>
       </footer>

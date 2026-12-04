@@ -1,7 +1,9 @@
 // The four move categories and how each one is worded. Every figure comes from quarter/{q}.json.
-import { signedPct } from "@/lib/format";
-import { signedUsd, usd, weightPct } from "../consensus/compute";
+import { money, signedMoney, signedPct } from "@/lib/format";
 import type { QuarterFile, QuarterMove } from "@/lib/types";
+import { heldPct as weight } from "../consensus/compute";
+
+export { weight };
 
 export type Kind = keyof QuarterFile["moves"];
 
@@ -16,34 +18,30 @@ export const KINDS: { key: Kind; label: string; short: string; glyph: string; em
 export function figure(m: QuarterMove): { value: string; label: string } {
   switch (m.c) {
     case "NEW":
-      return { value: usd(m.va), label: "new position" };
+      return { value: money(m.va), label: "new position" };
     case "EXIT":
-      return { value: usd(Math.abs(m.vd)), label: "stake sold" };
+      return { value: money(Math.abs(m.vd)), label: "stake sold" };
     case "ADD":
-      return { value: signedUsd(m.vd), label: "added" };
+      return { value: signedMoney(m.vd), label: "added" };
     default:
-      return { value: signedUsd(m.vd), label: "cut" };
+      return { value: signedMoney(m.vd), label: "cut" };
   }
 }
 
-/** Portfolio weight that never reads "0%" for a position that still exists (weights are rounded to 4 decimals). */
-export function weight(w: number): string {
-  return w < 0.0005 ? "<0.1%" : weightPct(w);
-}
-
-/** Share count change for increases and cuts ("+120%"), null when it does not apply. */
+/** Share count change for increases and cuts ("+120%"), null when it does not apply.
+ *  From +1,000% up it reads as a multiple ("65×" for +6,421%): five-digit percentages are unreadable and pushed the
+ *  card's figures onto a second line. A cut never rounds to "−100%" (that reads as an exit while a position remains):
+ *  it is truncated to "−99%" instead (the weight next to it, often "<0.1%", tells the rest). */
 export function shareChange(m: QuarterMove): string | null {
-  return (m.c === "ADD" || m.c === "TRIM") && m.pct != null ? signedPct(m.pct, 0) : null;
+  if ((m.c !== "ADD" && m.c !== "TRIM") || m.pct == null) return null;
+  if (m.pct >= 10) return `${Math.round(1 + m.pct).toLocaleString("en-US")}×`;
+  if (m.pct > -1 && Math.round(m.pct * 100) <= -100) return "−99%";
+  return signedPct(m.pct, 0);
 }
 
-/** "now 3.4% of portfolio" / "was 31.5% of portfolio" */
-export function weightLine(m: QuarterMove): string {
-  return m.c === "EXIT" ? `was ${weight(m.wb)} of portfolio` : `now ${weight(m.wa)} of portfolio`;
-}
-
-/** The pipeline's one-liner rounds tiny weights to "0%"; say what is true instead (the position still exists). */
-export function moveText(m: QuarterMove): string {
-  return m.text.replace("now 0% of the portfolio", "now under 0.1% of the portfolio");
+/** True when shareChange() reads as a multiple of the shares held before ("65×"), not a percentage. */
+export function shareMultiple(m: QuarterMove): boolean {
+  return m.pct != null && m.pct >= 10 && (m.c === "ADD" || m.c === "TRIM");
 }
 
 export const ACTION: Record<string, { word: string; glyph: string; tone: string }> = {

@@ -6,12 +6,12 @@ import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useData } from "@/lib/data";
 import { useReducedMotion, useTheme } from "@/lib/state";
-import type { Fund, ScoreRow } from "@/lib/types";
+import type { Fund, Metrics, ScoreRow } from "@/lib/types";
 import { SERIES_HEX } from "../compare/palette";
 import { Card, EmptyState, FundAvatar, Skeleton, Term, cx } from "../ui";
 import { FundSelect, HonestyNote, MethodToggle, setMethod, useMethod } from "./controls";
 import { ScoreTerm } from "./ScoreTerm";
-import { METHOD_LABEL, START_CASH, alignMatchup, bestByCagr, curveOf, dollars, cashPeriods, isScored, fixedPct as pct, multiple, reasonText, shortOfPrices, type Matchup, type Method } from "./util";
+import { METHOD_LABEL, START_CASH, alignMatchup, bestByCagr, curveOf, dollars, flatWeeks, isScored, fixedPct as pct, multiple, reasonText, shortOfPrices, type Matchup, type Method } from "./util";
 
 const RaceChart = dynamic(() => import("./RaceChart"), {
   ssr: false,
@@ -65,7 +65,7 @@ function UnscoredNote({ rows }: { rows: ScoreRow[] }) {
 
 type Side = { key: "a" | "b" | "spy"; name: string; color: string; final: number; cagr: number; mdd: number; slug?: string; initials?: string };
 
-function Result({ mu, sides, fair, cash }: { mu: Matchup; sides: Side[]; fair: boolean; cash: string | null }) {
+function Result({ mu, sides, fair, cash, approx }: { mu: Matchup; sides: Side[]; fair: boolean; cash: string | null; approx: string | null }) {
   const [x, y, spy] = sides;
   const win = x.final >= y.final ? x : y;
   const lose = win === x ? y : x;
@@ -93,7 +93,8 @@ function Result({ mu, sides, fair, cash }: { mu: Matchup; sides: Side[]; fair: b
               <span aria-hidden className="h-[3px] w-3.5 rounded-full" style={{ background: win.color }} />
               Winner
             </div>
-            <div className="mt-1 truncate text-[24px] font-semibold tracking-[-0.02em] text-text sm:text-[28px]">{win.name}</div>
+            {/* wraps, never truncates: on a phone "Scion Asset Mana…" hid the answer the race was run for */}
+            <div className="mt-1 text-balance text-[24px] font-semibold leading-tight tracking-[-0.02em] text-text sm:text-[28px]">{win.name}</div>
           </div>
         </div>
         <div className="sm:ml-auto sm:text-right">
@@ -125,6 +126,7 @@ function Result({ mu, sides, fair, cash }: { mu: Matchup; sides: Side[]; fair: b
       <p className="mt-4 text-[13px] text-muted">
         {fair ? `${spyLine} ` : ""}Over {mu.years.toFixed(1)} years, with both curves rebased to $10,000 on the later of their two start dates.
         {cash && <> {cash}</>}
+        {approx && <> {approx}</>}
       </p>
     </Card>
   );
@@ -186,19 +188,29 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
   const unscored = [ra, rb].filter((r): r is ScoreRow => !!r && !isScored(r));
   const fair = unscored.length === 0;
 
+  // A side whose own copy covers exactly the race's dates takes the Scorecard's figures (drawdown on daily closes), so
+  // both pages show the same number. The earlier starter is cut to the race's dates: its drawdown can only be read
+  // from the weekly points of its curve, which can miss a daily low, and the note below says so.
+  const ma = ra?.[method], mb = rb?.[method];
+  const exact = (m: Metrics | null | undefined): m is Metrics => !!m && !!mu && m.start === mu.start && m.end === mu.end;
+  const spyM = exact(ma) ? ma : exact(mb) ? mb : null; // SPY is rebased on the later start, i.e. on that fund's dates
   const sides: Side[] | null = mu && ra && rb
     ? [
-      { key: "a", name: ra.name, initials: ra.initials, color: sw[0], final: mu.final.a, cagr: mu.cagr.a, mdd: mu.mdd.a },
-      { key: "b", name: rb.name, initials: rb.initials, color: sw[1], final: mu.final.b, cagr: mu.cagr.b, mdd: mu.mdd.b },
-      { key: "spy", name: "SPY", color: "var(--muted)", final: mu.final.spy, cagr: mu.cagr.spy, mdd: mu.mdd.spy },
+      { key: "a", name: ra.name, initials: ra.initials, color: sw[0], final: mu.final.a, cagr: exact(ma) ? ma.cagr ?? mu.cagr.a : mu.cagr.a, mdd: exact(ma) ? ma.max_drawdown : mu.mdd.a },
+      { key: "b", name: rb.name, initials: rb.initials, color: sw[1], final: mu.final.b, cagr: exact(mb) ? mb.cagr ?? mu.cagr.b : mu.cagr.b, mdd: exact(mb) ? mb.max_drawdown : mu.mdd.b },
+      { key: "spy", name: "SPY", color: "var(--muted)", final: mu.final.spy, cagr: spyM?.spy_cagr ?? mu.cagr.spy, mdd: spyM ? spyM.spy_max_drawdown : mu.mdd.spy },
     ]
     : null;
-  // Cash stretches flatten a copy's line; say so, so a winner is read with that in mind.
-  const cashNote =
-    [ra, rb]
-      .filter((r): r is ScoreRow => !!r && cashPeriods(r) > 0)
-      .map((r) => `${r.name}'s copy sat in cash after ${cashPeriods(r)} of its ${r.periods} filings (the flat stretches), when too little of its top 10 had a price.`)
-      .join(" ") || null;
+  const cut = mu ? [exact(ma) ? null : ra?.name, exact(mb) ? null : rb?.name].filter((n): n is string => !!n) : [];
+  const approxNote = cut.length
+    ? `${cut.join(" and ")} started copying earlier, so ${cut.length > 1 ? "their" : "its"} figures cover only this race's dates (max drawdown from weekly points).`
+    : null;
+  // Cash stretches flatten a copy's line; say so, so a winner is read with that in mind. Counted on the race's own
+  // dates (flat weeks), so a copy whose skipped filings all came before the race gets no note.
+  const flat = mu && ra && rb ? [{ r: ra, w: flatWeeks(mu.a) }, { r: rb, w: flatWeeks(mu.b) }].filter((x) => x.w > 0) : [];
+  const cashNote = flat.length
+    ? `Flat stretches are time in cash, after filings whose top 10 had too little priced: ${flat.map((x) => `${x.w} weeks for ${x.r.name}`).join(", ")}.`
+    : null;
   const winner = sides && fair ? (sides[0].final >= sides[1].final ? sides[0] : sides[1]) : null;
   const racing = run > 0 && !done;
   const failed = !ready && !!(ea || eb);
@@ -293,7 +305,7 @@ export default function BattleView({ rows }: { rows: ScoreRow[] }) {
               exit={{ opacity: 0, transition: { duration: 0.12, ease: [0.23, 1, 0.32, 1] } }}
               style={{ transformOrigin: "50% 0%" }}
             >
-              <Result mu={mu} sides={sides} fair={fair} cash={cashNote} />
+              <Result mu={mu} sides={sides} fair={fair} cash={cashNote} approx={approxNote} />
             </motion.div>
           ) : null}
         </AnimatePresence>

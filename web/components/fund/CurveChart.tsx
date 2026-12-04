@@ -5,6 +5,10 @@ import EChart, { axisStyle, tipRow, tipTitle } from "../charts/EChart";
 
 export default function CurveChart({ curve, name, className = "h-[220px] w-full" }: { curve: [string, number, number][]; name: string; className?: string }) {
   const last = curve[curve.length - 1];
+  // Whole dollars on the axis ("$1", "$2"), unless the curves stay inside a narrow band and the ticks fall between
+  // dollars; then cents, as in the figures beside the chart ("$1.20").
+  const vals = curve.flatMap((r) => [r[1], r[2]]);
+  const wide = Math.max(...vals) - Math.min(...vals) >= 1.5;
   return (
     <EChart
       ariaLabel={`Growth of $1 copying ${name} versus SPY, from ${date(curve[0][0])} to ${date(last[0])}: $${last[1].toFixed(2)} versus $${last[2].toFixed(2)}`}
@@ -30,8 +34,9 @@ export default function CurveChart({ curve, name, className = "h-[220px] w-full"
           type: "value",
           scale: true,
           splitNumber: 3,
+          minInterval: wide ? 1 : undefined,
           ...axisStyle(c),
-          axisLabel: { ...axisStyle(c).axisLabel, formatter: (v: number) => `$${v.toFixed(v < 10 ? 1 : 0)}` },
+          axisLabel: { ...axisStyle(c).axisLabel, formatter: (v: number) => `$${v.toFixed(wide ? 0 : 2)}` },
         },
         series: [
           {

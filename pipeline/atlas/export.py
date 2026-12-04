@@ -27,48 +27,78 @@ KEEP_UPPER = {"LLC", "LP", "ETF", "PLC", "NV", "SA", "AG", "ADR", "REIT", "II", 
 
 # An EDGAR filer suffix after the name ('CORP /DE/', 'LTD/CN', 'INC /NEW'): a state or disambiguator, not part of the name.
 # A single letter before the slash is a legal form instead ('A/S') and stays.
-_FILER_SUFFIX = re.compile(r"\s*/[A-Z]{0,5}/?\s*$")
+_FILER_SUFFIX = re.compile(r"\s*/[A-Za-z]{0,5}/?\s*$")
+# Brand spellings that title-casing would get wrong ('Ishares' -> 'iShares').
+BRAND = {"ISHARES": "iShares", "JPMORGAN": "JPMorgan", "VANECK": "VanEck", "MSCI": "MSCI", "QQQ": "QQQ", "FTSE": "FTSE",
+         "MBS": "MBS", "USD": "USD", "EAFE": "EAFE", "MCCORMICK": "McCormick", "MERCADOLIBRE": "MercadoLibre",
+         "GLOBALFOUNDRIES": "GlobalFoundries", "BLACKBERRY": "BlackBerry", "SITIME": "SiTime"}
+# Small words that stay lower case inside a name ('Bank of America', 'Jack in the Box').
+SMALL = {"OF", "AND", "THE", "IN", "FOR", "DE"}
+# Trailing legal forms a source sometimes appends in mixed case to an all-caps name ('PROCTER & GAMBLE Co').
+_TAIL_FORMS = re.compile(r"(,?\s+(Inc|Corp|Co|Ltd|plc|SA|NV|AG|LP)\.?)+$", re.I)
 # The same marker without a slash, after a company form ('DUKE ENERGY CORP NEW', 'RAMBUS INC DEL').
 _FORM_SUFFIX = re.compile(r"\b(INC|CORP|CO|LTD|PLC|HLDGS|HOLDINGS|GROUP|TR|LP|LLC)(\.?)\s+(NEW|DEL)$")
 
 
 def pretty(name: str | None) -> str:
     """Title-case an all-caps issuer name for display ('SK HYNIX INC' -> 'SK Hynix Inc'). A name that already has
-    mixed case is the issuer's own spelling and stays as written; so do tokens with '&' or digits ('S&P', '3M') and
-    short acronyms in KEEP_UPPER. Words are capitalised part by part across '-' and '/' ('COCA-COLA' -> 'Coca-Cola'),
-    and a trailing EDGAR filer suffix ('/DE/', 'INC NEW') is dropped."""
+    mixed case is the issuer's own spelling and stays as written, unless only a legal form after an all-caps name is
+    mixed ('ELI LILLY & Co' -> 'Eli Lilly & Co'). Tokens with '&' or digits ('S&P', '3M'), initials ('E.W.'), short
+    acronyms in KEEP_UPPER and brand spellings in BRAND ('iShares') keep their form; 'of', 'and', 'the' inside a name
+    are lower case. Words are capitalised part by part across '-' and '/' ('COCA-COLA' -> 'Coca-Cola'), and a
+    trailing EDGAR filer suffix ('/DE/', '/tx', 'INC NEW') is dropped."""
     if not name:
         return ""
-    if name != name.upper():
-        return name
     name = name.strip()
     for _ in range(2):
         m = _FILER_SUFFIX.search(name)
-        if not m or re.search(r"(^|\s)[A-Z]$", name[:m.start()]) or not name[:m.start()].strip():
+        if not m or re.search(r"(^|\s)[A-Za-z]$", name[:m.start()]) or not name[:m.start()].strip():
             break
         name = name[:m.start()]
+    tail, acronyms = "", False
+    if name != name.upper():
+        # an all-caps name with only a mixed-case legal form after it ('ELI LILLY & Co') is still all caps
+        t = _TAIL_FORMS.search(name)
+        head = name[:t.start()] if t else name
+        if not t or head != head.upper() or not re.search(r"[A-Z]{2}", head):
+            return name
+        # these sources keep a short ticker-like name in capitals ('APA Corp', 'BW LPG Ltd'): leave those as they are
+        name, tail, acronyms = head, name[t.start():], True
     name = _FORM_SUFFIX.sub(r"\1\2", name)
 
     def cap(part: str) -> str:
         # first letter up, the rest down, skipping leading punctuation ('(THE)' -> '(The)', "DICK'S" -> "Dick's")
         return re.sub(r"[A-Za-z]", lambda m: m.group(0).upper(), part.lower(), count=1)
 
-    def word(w: str) -> str:
+    single = len(name.split()) == 1
+
+    def word(w: str, inner: bool) -> str:
+        if w in BRAND:
+            return BRAND[w]
+        if inner and w in SMALL:
+            return w.lower()
+        if acronyms and w.isalpha() and len(w) <= 4 and w != "ST" and (single or not re.search(r"[AEIOU]", w)):
+            return w
+        if re.fullmatch(r"([A-Z]\.)+,?", w):  # initials ('E.W.', 'U.S.')
+            return w
         if "&" in w or any(c.isdigit() for c in w) or w in KEEP_UPPER or w.strip(",.;:()'\"") in KEEP_UPPER:
             return w
         return "/".join("-".join(cap(p) for p in seg.split("-")) for seg in w.split("/"))
 
-    return " ".join(word(w) for w in name.split())
+    words = name.split()
+    return " ".join(word(w, 0 < i < len(words) - 1) for i, w in enumerate(words)) + tail
 
 
 # Legal forms dropped from a listed company's display name ('Microsoft Corp' -> 'Microsoft'); the ticker beside it
 # already identifies the security. Names without a ticker keep the full legal name.
-_LEGAL = re.compile(r"(,?\s+(Inc|Corp|Corporation|Co|Ltd|Limited|Plc|PLC|S\.?A|N\.?V|AG|Company|\(The\))\.?)+$")
+_LEGAL = re.compile(r"(,?\s+(Inc|Corp|Corporation|Co|Ltd|Limited|Plc|S\.?A|N\.?\s?V|S\.?A\.?B\.?\s+de\s+C\.?V|AG|L\.?P|"
+                    r"Company|\(The\))\.?)+$", re.I)
 
 
 def short_name(name: str) -> str:
     """'Amazon Com Inc' -> 'Amazon.com', 'Walt Disney Co' -> 'Walt Disney', 'Tesla, Inc.' -> 'Tesla'."""
     out = _LEGAL.sub("", name).rstrip(" ,")
+    out = re.sub(r"\s*&$", "", out).rstrip(" ,")  # 'Eli Lilly & Co' -> 'Eli Lilly', not 'Eli Lilly &'
     out = re.sub(r"(\w) Com$", r"\1.com", out)
     return out if len(out) >= 2 else name
 
@@ -413,8 +443,8 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
                              AND norm_key(sec_key) IN ({",".join("?" * len(universe))})""", list(universe)):
         pos_rows[norm_key(r["sec_key"])][r["quarter"]].append(r)
     # w_hold[k][q] = one merged position per fund; ch_by[k][q][fund] = one merged change per fund
-    w_hold = {k: {q: [p for p in merge_positions(rows) if p["shares"] or p["value_usd"]] for q, rows in by_q.items()}
-              for k, by_q in pos_rows.items()}  # a zero-share line left in a filing is not a holder
+    w_hold = {k: {q: [p for p in merge_positions(rows) if p["shares"]] for q, rows in by_q.items()}
+              for k, by_q in pos_rows.items()}  # a zero-share line left in a filing is an exit, not a holder
     ch_by = defaultdict(lambda: defaultdict(dict))
     for (fund, q, k), c in merge_changes(con.execute(f"""SELECT * FROM quarter_changes
                              WHERE norm_key(sec_key) IN ({",".join("?" * len(universe))})""", list(universe))).items():

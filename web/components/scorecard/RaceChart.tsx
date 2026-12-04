@@ -8,7 +8,7 @@ import { useReducedMotion } from "@/lib/state";
 import EChart, { axisStyle, tipRow, tipTitle } from "../charts/EChart";
 import { Label } from "../ui";
 import { useNarrow } from "./controls";
-import { START_CASH, dollars, kDollars, niceRange, revealUntil, shortName, spreadLabels, yearTick, type Matchup } from "./util";
+import { START_CASH, dollars, endDollars, kDollars, niceRange, revealUntil, shortName, spreadLabels, yearTick, type Matchup } from "./util";
 
 // Wide screens label each line end with its fund's name; phones keep only the value and show a key above.
 const GRID_WIDE = { left: 52, right: 132, top: 16, bottom: 28 };
@@ -124,7 +124,7 @@ export default function RaceChart({ mu, names, colors, run, onDone }: {
               show: true,
               distance: 8,
               formatter: (p: { value: [number, number] }) =>
-                narrow ? `{v|${kDollars(p.value[1])}}` : `{n|${shortName(title)}}\n{v|${kDollars(p.value[1])}}`,
+                narrow ? `{v|${endDollars(p.value[1])}}` : `{n|${shortName(title)}}\n{v|${endDollars(p.value[1])}}`,
               rich: {
                 n: { color: c.muted, fontSize: 11, lineHeight: 14 },
                 v: { color, fontSize: 12, lineHeight: 15, fontWeight: 600, fontFamily: "var(--font-geist-mono), ui-monospace" },
@@ -178,7 +178,11 @@ export default function RaceChart({ mu, names, colors, run, onDone }: {
           }}
         />
         {run === 0 && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
+          // over the plot only (phones: plus the empty label gutter), so it never hides a y-axis label such as "$20K"
+          <div
+            className="pointer-events-none absolute inset-y-0 flex items-center justify-center px-2 text-center sm:px-6"
+            style={{ left: GRID.left, right: narrow ? 0 : GRID.right }}
+          >
             <p className="max-w-[300px] rounded-[10px] bg-surface/90 px-4 py-3 text-[13px] leading-relaxed text-muted">
               Both copies start with <span className="text-text">$10,000</span> on {date(mu.start)}. Press Start race.
             </p>

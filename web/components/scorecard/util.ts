@@ -74,11 +74,59 @@ export function curveOf(f: Fund | undefined, m: Method): Curve | null {
 export function dollars(v: number): string {
   return `$${Math.round(v).toLocaleString("en-US")}`;
 }
-/** "$27.4K" — compact dollars for axes and line labels. */
+/** "$20K" — compact dollars for axis ticks (round steps, so the trailing ".0" is dropped). */
 export function kDollars(v: number): string {
   if (Math.abs(v) >= 1e6) return `$${(v / 1e6).toFixed(2).replace(/\.?0+$/, "")}M`;
   if (Math.abs(v) >= 1e3) return `$${(v / 1e3).toFixed(v >= 1e5 ? 0 : 1).replace(/\.0$/, "")}K`;
   return `$${Math.round(v)}`;
+}
+/** "$20.0K" — line-end values keep their decimal, so "$20.0K" sits beside "$31.4K", never "$20K". */
+export function endDollars(v: number): string {
+  if (Math.abs(v) >= 1e6) return `$${(v / 1e6).toFixed(2)}M`;
+  if (Math.abs(v) >= 1e3) return `$${(v / 1e3).toFixed(v >= 1e5 ? 0 : 1)}K`;
+  return `$${Math.round(v)}`;
+}
+
+/**
+ * Price coverage as a whole percent, except that a share short of complete never reads "100%" (that would claim
+ * every top-10 stock had a price on every copy date): it gets one decimal, "99.8%", or ">99.9%". Same rule as the
+ * fund page's copycat section, so a fund's coverage reads the same on both pages.
+ */
+export function coveragePct(v: number | null | undefined): string {
+  if (v == null || !isFinite(v)) return "—";
+  const r = Math.round(v * 100);
+  if (r < 100 || v >= 1) return `${r}%`;
+  const d = (v * 100).toFixed(1);
+  return d === "100.0" ? ">99.9%" : `${d}%`;
+}
+
+/** True when an excess return rounds to 0.0 pts: shown level with SPY, not as a red "▼ 0.0". */
+export function isLevel(v: number | null | undefined): boolean {
+  return v != null && Math.abs(v) < 0.0005;
+}
+
+/**
+ * Uncopyable filings that came before the copy's first trade: the copy simply starts later, so they are not
+ * time in cash and leave no flat stretch in the chart. Each filing is bought the trading day after it was filed,
+ * so every filing dated before the curve's start, except the one bought on it, is one of these.
+ */
+export function leadingSkipped(f: Fund | undefined, start: string | undefined): number | null {
+  if (!f?.quarters?.length || !start) return null;
+  const before = f.quarters.filter((q) => q.filedAt && q.filedAt < start).length;
+  return Math.max(0, before - 1);
+}
+
+/** Weeks a rebased line sits perfectly flat (cash) in runs of 3+ weeks; shorter runs are market holidays. */
+export function flatWeeks(rows: [number, number][]): number {
+  let total = 0, run = 0;
+  for (let i = 1; i <= rows.length; i++) {
+    if (i < rows.length && rows[i][1] === rows[i - 1][1]) run++;
+    else {
+      if (run >= 3) total += run;
+      run = 0;
+    }
+  }
+  return total;
 }
 /** Time-axis label: the year at January ticks only, so half-year ticks never print the same year twice. */
 export function yearTick(v: number): string {

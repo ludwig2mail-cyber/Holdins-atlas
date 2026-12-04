@@ -113,7 +113,7 @@ export default function AboutPage() {
               month must file for that year&apos;s last quarter and for at least the first three quarters of the next year.
             </P>
             <P>
-              We follow {meta.fundsTracked} of the best-known names. See <Link href="/funds/" className="text-accent hover:underline hover:underline-offset-4">all funds</Link>.
+              We follow {meta.fundsTracked} of the best-known names. See <Link href="/funds/" className="text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent">all funds</Link>.
             </P>
           </Section>
 
@@ -127,7 +127,7 @@ export default function AboutPage() {
               <Facts
                 items={[
                   { label: "Latest quarter", value: quarterLabel(meta.latestQuarter), sub: <>Ended {date(latest.periodEnd)}</> },
-                  { label: "Filing deadline", value: date(latest.deadline), sub: "45 days after the quarter ended" },
+                  { label: "Filing deadline", value: date(latest.deadline), sub: rolled(latest) ? "45 days after quarter end, moved to the next business day" : "45 days after the quarter ended" },
                   { label: "Filed so far", value: `${latest.filed} of ${meta.fundsTracked}`, sub: "tracked funds for this quarter" },
                 ]}
               />
@@ -184,8 +184,9 @@ export default function AboutPage() {
           <Section id="tickers" n={++n} title="From CUSIP to ticker">
             <P>
               A 13F identifies each security by its nine-character CUSIP, not by ticker. We look every CUSIP up in{" "}
-              <strong>OpenFIGI</strong>, the open identifier service, to find its ticker. When there is no match yet, the holding is shown
-              under the issuer name exactly as the fund filed it.
+              <strong>OpenFIGI</strong>, the open identifier service, to find its ticker. A listed company is shown under a short name without its legal form
+              (&ldquo;Microsoft&rdquo;, not &ldquo;Microsoft Corp&rdquo;), since the ticker beside it already identifies the security. When
+              there is no match yet, the holding is shown under the full issuer name the fund filed, only re-capitalised for reading.
             </P>
             <P>Rows for the same security that a fund splits across sub-managers or voting authority are added together.</P>
           </Section>
@@ -212,7 +213,7 @@ export default function AboutPage() {
 
           <Section id="copycat" n={++n} title="How the Copycat Scorecard works">
             <P>
-              The <Link href="/scorecard/" className="text-accent hover:underline hover:underline-offset-4">Copycat Scorecard</Link> asks a
+              The <Link href="/scorecard/" className="text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent">Copycat Scorecard</Link> asks a
               simple question: if you had copied a fund the day its 13F became public, how would you have done?
             </P>
             <Steps
@@ -321,4 +322,9 @@ export default function AboutPage() {
       </div>
     </div>
   );
+}
+
+/** True when the deadline was moved off a weekend or holiday (it is later than quarter end + 45 days). */
+function rolled(info: { periodEnd: string; deadline: string }): boolean {
+  return Date.parse(info.deadline) - Date.parse(info.periodEnd) > 45 * 86_400_000;
 }

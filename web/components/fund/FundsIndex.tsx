@@ -2,11 +2,11 @@
 // /funds/: every tracked fund as a card, filtered by style and sorted by size, name or concentration.
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { STYLE_LABEL, date, money, pct, quarterLabel } from "@/lib/format";
+import { STYLE_LABEL, date, money, quarterLabel } from "@/lib/format";
 import { useQuarter } from "@/lib/state";
 import type { Style } from "@/lib/types";
 import { DataNote, FundAvatar, Label, PageHeader, StyleTag, Term, cx } from "../ui";
-import { resolveQuarter } from "./util";
+import { pctTidy, resolveQuarter } from "./util";
 
 export interface FundCard {
   slug: string;
@@ -86,13 +86,15 @@ export default function FundsIndex({ cards }: { cards: FundCard[] }) {
 
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((f) => (
-          <li key={f.slug}>
-            <Link href={`/fund/${f.slug}/`} className="block h-full rounded-[14px]">
-              <article className="lift flex h-full flex-col rounded-[14px] border border-border bg-surface p-5">
+          // Subgrid rows: a fund name that wraps to two lines pushes the figures of every card in its row down
+          // together, so the money, chips and footers stay level across the row.
+          <li key={f.slug} className="row-span-4 grid grid-cols-1 grid-rows-subgrid gap-0">
+            <Link href={`/fund/${f.slug}/`} className="row-span-4 grid grid-cols-1 grid-rows-subgrid gap-0 rounded-[14px]">
+              <article className="lift row-span-4 grid grid-cols-1 grid-rows-subgrid gap-0 rounded-[14px] border border-border bg-surface p-5">
                 <div className="flex items-start gap-3">
                   <FundAvatar initials={f.initials} size={40} />
                   <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-text">{f.name}</h2>
+                    <h2 className="text-[15px] font-semibold leading-snug tracking-[-0.01em] text-text [overflow-wrap:anywhere]">{f.name}</h2>
                     <div className="truncate text-[13px] text-muted">{f.manager}</div>
                   </div>
                   <StyleTag style={f.style} className="shrink-0" />
@@ -106,7 +108,7 @@ export default function FundsIndex({ cards }: { cards: FundCard[] }) {
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="num text-[14px] text-text">{pct(f.t10, 0)}</div>
+                    <div className="num text-[14px] text-text">{pctTidy(f.t10)}</div>
                     <div className="mt-1.5 text-[12px] text-muted">in top 10</div>
                   </div>
                 </div>
@@ -119,9 +121,9 @@ export default function FundsIndex({ cards }: { cards: FundCard[] }) {
                   ))}
                 </div>
 
-                <div className="mt-auto flex items-center justify-between pt-5 text-[12px] text-muted">
+                <div className="flex items-center justify-between self-end pt-5 text-[12px] text-muted">
                   <span><span className="num">{f.n.toLocaleString("en-US")}</span> positions</span>
-                  <span>Filed <span className="num">{date(f.filed)}</span></span>
+                  <span className="tabular-nums">Filed {date(f.filed)}</span>
                 </div>
               </article>
             </Link>

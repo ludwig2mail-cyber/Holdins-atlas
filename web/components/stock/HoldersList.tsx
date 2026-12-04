@@ -84,6 +84,9 @@ export default function HoldersList({ rows, funds, hasPrev, label, nearest }: {
   const collapsible = holders.length >= COLLAPSE_FROM;
   const shown = all || !collapsible ? holders : holders.slice(0, COLLAPSED);
   const hidden = holders.length - shown.length;
+  // weight bars are scaled to the largest holder: with a single holder that is always a full (or empty) bar, which
+  // would read as "all of the portfolio", so a lone holder shows only the number
+  const bars = holders.length > 1;
 
   return (
     <div>
@@ -107,8 +110,8 @@ export default function HoldersList({ rows, funds, hasPrev, label, nearest }: {
         </Card>
       ) : (
         <Card>
-          {/* phones: sort as a chip row */}
-          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b border-border px-4 py-3 sm:hidden" role="group" aria-label="Sort funds by">
+          {/* phones: sort as a chip row (not for a single holder: there is nothing to reorder) */}
+          {holders.length > 1 && <div className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b border-border px-4 py-3 sm:hidden" role="group" aria-label="Sort funds by">
             <span className="shrink-0 text-[12px] text-muted">Sort</span>
             {COLS.map((c) => {
               const on = sort.key === c.key;
@@ -122,7 +125,7 @@ export default function HoldersList({ rows, funds, hasPrev, label, nearest }: {
                 </button>
               );
             })}
-          </div>
+          </div>}
 
           <ul className="divide-y divide-border sm:hidden">
             {shown.map((r) => (
@@ -136,11 +139,13 @@ export default function HoldersList({ rows, funds, hasPrev, label, nearest }: {
                   <MiniStat label="Shares" value={countCol(r.sh)} />
                   <MiniStat label="Weight" value={weightCol(r.w, r.v)} />
                 </dl>
-                <div className="mt-3 flex items-center gap-3">
-                  <InlineBar value={r.w} max={maxW} className="flex-1" />
-                  {/* fixed width even when empty, so every card's bar is the same length; HOLD's chip already says "no change" */}
-                  {hasPrev && r.c ? <span className={cx("num w-[96px] shrink-0 text-right text-[12px]", tone(r.dsh))}>{r.c === "HOLD" ? "" : signedShares(r.dsh)}</span> : null}
-                </div>
+                {(bars || (hasPrev && r.c && r.c !== "HOLD")) && (
+                  <div className={cx("flex items-center gap-3", bars ? "mt-3" : "mt-2 justify-end")}>
+                    {bars && <InlineBar value={r.w} max={maxW} className="flex-1" />}
+                    {/* fixed width even when empty, so every card's bar is the same length; HOLD's chip already says "no change" */}
+                    {hasPrev && r.c ? <span className={cx("num w-[96px] shrink-0 text-right text-[12px]", tone(r.dsh))}>{r.c === "HOLD" ? "" : signedShares(r.dsh)}</span> : null}
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -174,7 +179,7 @@ export default function HoldersList({ rows, funds, hasPrev, label, nearest }: {
                   <td className="num hidden px-3 text-right text-[13px] text-muted md:table-cell">{countCol(r.sh)}</td>
                   <td className="px-3">
                     <div className="flex items-center justify-end gap-3">
-                      <InlineBar value={r.w} max={maxW} className="max-w-[120px] flex-1" />
+                      {bars && <InlineBar value={r.w} max={maxW} className="max-w-[120px] flex-1" />}
                       <span className="num w-[48px] shrink-0 text-right text-[13px] text-text">{weightCol(r.w, r.v)}</span>
                     </div>
                   </td>
@@ -229,7 +234,7 @@ function FundName({ f, fund, compact, dim, stretch }: { f: string; fund?: FundRe
   const name = fund?.name ?? f;
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <FundAvatar initials={fund?.initials ?? name.slice(0, 2).toUpperCase()} size={compact ? 28 : 32} className={dim ? "opacity-50" : undefined} />
+      <FundAvatar initials={fund?.initials ?? name.slice(0, 2).toUpperCase()} size={compact ? 28 : 32} className={dim ? "opacity-60" : undefined} />
       <div className="min-w-0">
         <Link
           href={`/fund/${f}/`}

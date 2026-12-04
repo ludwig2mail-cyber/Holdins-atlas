@@ -1,7 +1,7 @@
 // Client-side recomputation of the consensus rows under the board's filters.
 // Every figure is derived from the exported rows (data/quarter/{q}.json); nothing is invented.
 import { useSyncExternalStore } from "react";
-import { money, pct, signedMoney } from "@/lib/format";
+import { pct } from "@/lib/format";
 import type { ConsensusRow, FundIndexEntry, Style } from "@/lib/types";
 import type { Filters } from "./limits";
 
@@ -98,25 +98,10 @@ export function derive(rows: ConsensusRow[], funds: Map<string, FundInfo>, f: Fi
   return out.map((r, i) => ({ ...r, rank: i + 1 }));
 }
 
-// lib/format trims trailing zeros ("$1B", "6%"), which breaks a column of figures that otherwise carry one
-// decimal ("$6.3B", "5.9%"). These keep the decimal so values line up and read at the same precision.
-const ONE_DP = /^([−+]?\$?)(\d{1,2})([KMBT%])$/;
-/** "$1.0B", "$939M", "$6.3B": money() with a fixed decimal below 100 units. */
-export function usd(v: number | null | undefined): string {
-  return money(v).replace(ONE_DP, "$1$2.0$3");
-}
-/** "+$1.0B" / "−$2.5B". */
-export function signedUsd(v: number | null | undefined): string {
-  return signedMoney(v).replace(ONE_DP, "$1$2.0$3");
-}
-/** "6.0%" rather than "6%" next to "5.9%". */
-export function pct1(v: number | null | undefined): string {
-  return pct(v).replace(ONE_DP, "$1$2.0$3");
-}
-
-/** Portfolio weight that never reads "0.0%" for a position that still exists: "<0.1%" below 0.05%. */
-export function weightPct(w: number): string {
-  return w > 0 && w < 0.0005 ? "<0.1%" : pct1(w);
+/** Weight of a position that exists after the quarter. Weights are rounded to 4 decimals, so a stored 0 is a real
+ *  position under 0.05% of the portfolio: it reads "<0.1%", never "0.0%". */
+export function heldPct(w: number): string {
+  return w < 0.0005 ? "<0.1%" : pct(w);
 }
 
 /** Exact whole-number count with thousands separators ("3,816"). */

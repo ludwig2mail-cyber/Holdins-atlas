@@ -7,7 +7,7 @@ import { useRef } from "react";
 import EChart, { axisStyle, baseOption, tipRow, tipTitle } from "../charts/EChart";
 import { money } from "@/lib/format";
 import type { Derived, FundInfo } from "./compute";
-import { escapeHtml, jitter, label, usd } from "./compute";
+import { escapeHtml, jitter, label } from "./compute";
 
 // Lets the top labels avoid each other (hideOverlap). Registering on the shared core is idempotent.
 echarts.use([LabelLayout]);
@@ -107,7 +107,7 @@ export default function BubbleChart({ rows, funds, fundsTracked, onPick, ariaLab
               tipTitle(`${r.t ? `${escapeHtml(r.t)} · ` : ""}${escapeHtml(r.n)}`) +
               tipRow(c.accent, "Funds buying", String(r.buyers), true) +
               tipRow(null, "New positions", String(r.newBuyers)) +
-              tipRow(null, "$ added", usd(r.added)) +
+              tipRow(null, "$ added", money(r.added)) +
               tipRow(null, "Funds holding", String(r.holders)) +
               (top.length
                 ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid ${c.border};color:${c.muted};max-width:240px;white-space:normal;line-height:18px">Top buyers: <span style="color:${c.text}">${top.join(", ")}</span></div>`

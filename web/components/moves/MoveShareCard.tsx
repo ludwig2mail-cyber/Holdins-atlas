@@ -4,7 +4,7 @@ import { forwardRef } from "react";
 import { date, quarterLabel } from "@/lib/format";
 import type { QuarterMove } from "@/lib/types";
 import { ShareFrame } from "../ShareFrame";
-import { ACTION, cusipOf, figure, shareChange, weight } from "./kinds";
+import { ACTION, cusipOf, figure, shareChange, shareMultiple, weight } from "./kinds";
 import type { FundLite } from "./MoveCard";
 
 export const MoveShareCard = forwardRef<HTMLDivElement, { m: QuarterMove; fund: FundLite; quarter: string; filed: string | null }>(
@@ -53,7 +53,7 @@ export const MoveShareCard = forwardRef<HTMLDivElement, { m: QuarterMove; fund: 
         <div className="flex" style={{ marginTop: 36, gap: 80 }}>
           <Big value={fig.value} label={exit ? "stake sold" : m.c === "NEW" ? "new position" : m.c === "ADD" ? "added" : "cut"} />
           <Big value={weight(exit ? m.wb : m.wa)} label={exit ? "of portfolio before" : "of portfolio now"} />
-          {shareChange(m) && <Big value={shareChange(m)!} label="change in shares" />}
+          {shareChange(m) && <Big value={shareChange(m)!} label={shareMultiple(m) ? "the shares held before" : "change in shares"} />}
         </div>
       </ShareFrame>
     );
@@ -63,7 +63,7 @@ export const MoveShareCard = forwardRef<HTMLDivElement, { m: QuarterMove; fund: 
 function Big({ value, label }: { value: string; label: string }) {
   return (
     <div>
-      <div className="num" style={{ fontSize: 56, fontWeight: 500, lineHeight: 1, letterSpacing: "-0.02em" }}>{value}</div>
+      <div className="fig" style={{ fontSize: 56, fontWeight: 500, lineHeight: 1, letterSpacing: "-0.02em" }}>{value}</div>
       <div style={{ marginTop: 12, fontSize: 20, color: "var(--muted)" }}>{label}</div>
     </div>
   );

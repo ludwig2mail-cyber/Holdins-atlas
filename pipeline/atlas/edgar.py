@@ -167,10 +167,34 @@ def quarter_end(q: str) -> str:
     return {"1": f"{y}-03-31", "2": f"{y}-06-30", "3": f"{y}-09-30", "4": f"{y}-12-31"}[n]
 
 
-def filing_deadline(q: str) -> date:
-    """45 days after quarter end (weekend/holiday roll-forward ignored)."""
+def _us_federal_holidays(year: int) -> set[date]:
+    """US federal holidays (observed dates) for one year: the days EDGAR does not count as business days."""
     from datetime import timedelta
-    return date.fromisoformat(quarter_end(q)) + timedelta(days=45)
+
+    def nth(month: int, weekday: int, n: int) -> date:  # n-th weekday of a month; n=-1 for the last one
+        if n > 0:
+            d = date(year, month, 1)
+            return d + timedelta(days=(weekday - d.weekday()) % 7 + 7 * (n - 1))
+        d = date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)
+        return d - timedelta(days=(d.weekday() - weekday) % 7)
+
+    def observed(d: date) -> date:
+        return d - timedelta(days=1) if d.weekday() == 5 else d + timedelta(days=1) if d.weekday() == 6 else d
+
+    days = {observed(date(year, 1, 1)), nth(1, 0, 3), nth(2, 0, 3), nth(5, 0, -1), observed(date(year, 7, 4)),
+            nth(9, 0, 1), nth(10, 0, 2), observed(date(year, 11, 11)), nth(11, 3, 4), observed(date(year, 12, 25))}
+    if year >= 2021:
+        days.add(observed(date(year, 6, 19)))
+    return days
+
+
+def filing_deadline(q: str) -> date:
+    """45 days after quarter end; a deadline on a weekend or federal holiday moves to the next business day."""
+    from datetime import timedelta
+    d = date.fromisoformat(quarter_end(q)) + timedelta(days=45)
+    while d.weekday() >= 5 or d in _us_federal_holidays(d.year):
+        d += timedelta(days=1)
+    return d
 
 
 __all__ = ["FilingRef", "Cover", "list_13f_filings", "parse_cover", "parse_info_table",

@@ -46,10 +46,14 @@ function useModal(open: boolean) {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const root = document.documentElement;
-    const overflow = root.style.overflow;
+    const { overflow, background } = root.style;
     root.style.overflow = "hidden";
+    // with the scrollbar hidden its stable gutter shows the root background, outside the fixed scrim: tint it to match
+    // (body paints the page's own background, so only the gutter changes)
+    root.style.background = "var(--scrim-solid)";
     return () => {
       root.style.overflow = overflow;
+      root.style.background = background;
       if (prev && document.contains(prev)) prev.focus({ preventScroll: true });
     };
   }, [open]);

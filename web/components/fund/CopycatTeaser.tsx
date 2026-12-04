@@ -8,7 +8,8 @@ import { date, pct } from "@/lib/format";
 import type { Fund } from "@/lib/types";
 import { Card, Label, SectionHeading, Skeleton, Term } from "../ui";
 import { ScoreTerm } from "../scorecard/ScoreTerm";
-import { SCORABLE_MIN, cashPeriods, neededPeriods, reasonText, shortOfPrices, statusOfFund } from "../scorecard/util";
+import { SCORABLE_MIN, cashPeriods, isLevel, leadingSkipped, neededPeriods, reasonText, shortOfPrices, statusOfFund } from "../scorecard/util";
+import { pctCover } from "./util";
 
 const CurveChart = dynamic(() => import("./CurveChart"), { ssr: false, loading: () => <Skeleton className="h-[220px] lg:h-auto lg:min-h-[240px] lg:flex-1" /> });
 
@@ -64,15 +65,15 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
             <div className="grid grid-cols-2 gap-6 border-t border-border pt-6 sm:grid-cols-[repeat(2,minmax(0,240px))] sm:gap-10">
               <div>
                 <Label className="[&_button]:[text-transform:inherit]"><ScoreTerm term="price coverage">Price coverage</ScoreTerm></Label>
-                <div className="fig mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{pct(status.coverage, 0)}</div>
+                <div className="fig mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{pctCover(status.coverage)}</div>
                 <div className="mt-2 text-[12px] text-muted">of the top-10 value, on average</div>
               </div>
               <div>
                 <Label>Copyable filings</Label>
-                <div className="mt-2 whitespace-nowrap text-[28px] font-medium leading-none tracking-[-0.02em] text-text">
-                  <span className="num">{status.scorablePeriods}</span>
+                <div className="fig mt-2 whitespace-nowrap text-[28px] font-medium leading-none tracking-[-0.02em] text-text">
+                  <span>{status.scorablePeriods}</span>
                   <span className="text-[0.55em] font-normal tracking-normal text-muted"> of </span>
-                  <span className="num">{status.periods}</span>
+                  <span>{status.periods}</span>
                 </div>
                 <div className="mt-2 text-[12px] text-muted">
                   <span className="num">{neededPeriods(status.periods)}</span> needed to be scored
@@ -86,8 +87,11 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
   }
   if (!s || s.curve.length < 2) return null;
   const cov = status?.coverage ?? s.metrics.coverage ?? null;
-  const cash = cashPeriods(status);
+  const skipped = cashPeriods(status);
   const m = s.metrics;
+  // filings before the copy's first trade only delay its start; only the rest are time in cash (flat stretches)
+  const lead = Math.min(leadingSkipped(fund, m.start) ?? 0, skipped);
+  const cash = skipped - lead;
   const end = s.curve[s.curve.length - 1];
   const beat = m.cagr != null && m.spy_cagr != null ? m.cagr - m.spy_cagr : null;
 
@@ -118,30 +122,45 @@ export function CopycatTeaser({ fund, name }: { fund: Fund | undefined; name: st
             <div>
               <Label>SPY CAGR</Label>
               <div className="fig mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-muted">{pct(m.spy_cagr)}</div>
-              {beat != null && (
+              {beat != null && (isLevel(beat) ? (
+                <div className="mt-2 text-[12px] text-muted">Level with SPY per year</div>
+              ) : (
                 <div className="mt-2 text-[12px] text-muted">
                   <span aria-hidden className="mr-1 text-[9px]">{beat >= 0 ? "▲" : "▼"}</span>
                   <span className="num">{(Math.abs(beat) * 100).toFixed(1)} pts</span> {beat >= 0 ? "ahead of" : "behind"} SPY per year
                 </div>
-              )}
+              ))}
             </div>
           </div>
           <p className="text-[13px] leading-relaxed text-muted">
             $1 from {date(m.start)} would be <span className="num text-text">${end[1].toFixed(2)}</span> by {date(end[0])}, against{" "}
             <span className="num text-text">${end[2].toFixed(2)}</span> in SPY.
           </p>
-          {(cov != null || cash > 0) && (
+          {(cov != null || skipped > 0) && (
             <p className="text-[12px] leading-relaxed text-muted">
               {cov != null && (
                 <>
-                  <ScoreTerm term="price coverage">Price coverage</ScoreTerm> <span className="num text-text">{pct(cov, 0)}</span>.
+                  <ScoreTerm term="price coverage">Price coverage</ScoreTerm> <span className="num text-text">{pctCover(cov)}</span>.
                 </>
               )}
-              {cash > 0 && status && (
+              {skipped > 0 && status && (
                 <>
                   {" "}
-                  <span className="num">{cash}</span> of <span className="num">{status.periods}</span> filings could not be copied; the copy
-                  sat <ScoreTerm term="in cash">in cash</ScoreTerm> until the next one (the flat stretches).
+                  <span className="num">{skipped}</span> of <span className="num">{status.periods}</span> filings could not be copied
+                  {lead > 0 && (
+                    <>
+                      {cash > 0 ? "; " : ": "}
+                      {lead === skipped ? (lead === 1 ? "it came" : "all came") : <><span className="num">{lead}</span> came</>} before the copy&apos;s first trade, so the copy simply starts later
+                    </>
+                  )}
+                  {cash > 0 && (
+                    <>
+                      {lead > 0 ? ", and for the other " : "; "}
+                      {lead > 0 && <><span className="num">{cash}</span> </>}
+                      the copy sat <ScoreTerm term="in cash">in cash</ScoreTerm> until the next filing ({cash === 1 ? "the flat stretch" : "the flat stretches"})
+                    </>
+                  )}
+                  .
                 </>
               )}
             </p>

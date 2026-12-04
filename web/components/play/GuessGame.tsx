@@ -77,7 +77,12 @@ function Mark({ ok, size = 12 }: { ok: boolean; size?: number }) {
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 
-export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: Record<string, string> }) {
+export default function GuessGame({ funds, filed, held }: {
+  funds: GameFund[];
+  filed: Record<string, string>;
+  /** stock positions in each round's filing, keyed like `filed` */
+  held: Record<string, number>;
+}) {
   const { data: allRounds, error: loadError } = useData<GameRound[]>("game.json");
   const reduced = useReducedMotion();
   const narrow = useNarrow();
@@ -200,9 +205,9 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
 
   const ready = current !== null;
   const top10 = current ? current.round.tiles.reduce((s, t) => s + t.w, 0) : 0;
-  /** fewer than 10 tiles = the whole stock portfolio */
   const tileCount = current?.round.tiles.length ?? 10;
-  const whole = tileCount < 10;
+  /** every position is on the map (fewer than 10, or exactly 10 in the filing): the whole stock portfolio */
+  const whole = current !== null && (tileCount < 10 || (held[`${current.round.slug}|${current.round.q}`] ?? Infinity) <= tileCount);
   const largest = current ? Math.max(...current.round.tiles.map((t) => t.w)) : 0;
 
   return (
@@ -245,7 +250,7 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
               {/* A whole portfolio is trivially 100% of itself, so show its largest bet instead. */}
               <Label>{whole ? "Largest position" : <Term term="top-10 weight">Top-10 weight</Term>}</Label>
               <div className="fig mt-2 text-[22px] font-medium leading-none tracking-[-0.02em] text-text">
-                {ready ? `${((whole ? largest : top10) * 100).toFixed(1)}%` : <Skeleton className="ml-auto h-[22px] w-14" />}
+                {ready ? (whole ? pct(largest) : top10 >= 0.9995 ? ">99.9%" : pct(top10)) : <Skeleton className="ml-auto h-[22px] w-14" />}
               </div>
             </div>
           </div>
@@ -255,7 +260,7 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
               anonymous
               linkStocks={false}
               height={mapHeight}
-              ariaLabel={`Mystery top-10 portfolio for ${quarterLabel(current.round.q)}: ${current.round.tiles
+              ariaLabel={`Mystery ${whole ? "" : "top-10 "}portfolio for ${quarterLabel(current.round.q)}: ${current.round.tiles
                 .map((t) => `${t.t ?? t.n} ${pct(t.w)}`)
                 .join(", ")}`}
             />
@@ -275,7 +280,7 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
                     <span className="min-w-0 flex-1 truncate font-medium text-text" title={t.n}>
                       {t.t ?? t.n}
                     </span>
-                    <span className="shrink-0 text-muted">{(t.w * 100).toFixed(1)}%</span>
+                    <span className="shrink-0 text-muted">{pct(t.w)}</span>
                   </li>
                 ))}
             </ol>
@@ -369,7 +374,9 @@ export default function GuessGame({ funds, filed }: { funds: GameFund[]; filed: 
                 </p>
                 <p className="mt-2 text-[17px] font-semibold leading-snug tracking-[-0.01em] text-text">
                   {correct ? "It's" : "It was"} {current.answer.name}
-                  <span className="font-normal text-muted">, {quarterLabel(current.round.q)}</span>
+                  <span className="font-normal text-muted">
+                    , <span className="whitespace-nowrap">{quarterLabel(current.round.q)}</span>
+                  </span>
                 </p>
                 <p className="mt-2 text-[13px] leading-relaxed text-muted">
                   <span className="font-medium text-text">{STYLE_LABEL[current.answer.style]}</span> · {current.answer.manager}.{" "}

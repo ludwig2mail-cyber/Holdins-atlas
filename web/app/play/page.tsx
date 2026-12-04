@@ -23,10 +23,13 @@ export default function PlayPage() {
   }));
   // Filing date per round, for the data note (rounds themselves load client-side from game.json).
   const filed: Record<string, string> = {};
+  // Stock positions in each round's filing: a fund with exactly 10 is shown whole, not as a "top 10" of 100%.
+  const held: Record<string, number> = {};
   const bySlug = new Map(index.map((f) => [f.slug, f]));
   for (const r of readData<GameRound[]>("game.json")) {
-    const f = bySlug.get(r.slug)?.q[r.q]?.f;
-    if (f) filed[`${r.slug}|${r.q}`] = f;
+    const fq = bySlug.get(r.slug)?.q[r.q];
+    if (fq?.f) filed[`${r.slug}|${r.q}`] = fq.f;
+    if (fq?.n) held[`${r.slug}|${r.q}`] = fq.n;
   }
-  return <GuessGame funds={funds} filed={filed} />;
+  return <GuessGame funds={funds} filed={filed} held={held} />;
 }

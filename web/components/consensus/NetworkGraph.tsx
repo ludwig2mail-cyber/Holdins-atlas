@@ -8,7 +8,8 @@ import { useRouter } from "next/navigation";
 import EChart, { baseOption, tipRow, tipTitle } from "../charts/EChart";
 import { useReducedMotion } from "@/lib/state";
 import type { Derived, FundInfo } from "./compute";
-import { escapeHtml, label, signedUsd, usd, weightPct } from "./compute";
+import { escapeHtml, heldPct, label } from "./compute";
+import { money, signedMoney } from "@/lib/format";
 
 interface Node { id: string; kind: "stock" | "fund"; name: string; ref: string | null; degree: number; row?: Derived; x: number; y: number; angle: number }
 
@@ -113,15 +114,15 @@ export default function NetworkGraph({ rows, funds, compact = false }: { rows: D
               if (!l || !f || !s) return "";
               return (
                 tipTitle(`${escapeHtml(f.name)} → ${escapeHtml(s.name)}`) +
-                tipRow(l.c === "NEW" ? c.accent : c.buy, l.c === "NEW" ? "✦ New position" : "▲ Added shares", signedUsd(l.vd)) +
-                tipRow(null, "Weight after", weightPct(l.wa))
+                tipRow(l.c === "NEW" ? c.accent : c.buy, l.c === "NEW" ? "✦ New position" : "▲ Added shares", signedMoney(l.vd)) +
+                tipRow(null, "Weight after", heldPct(l.wa))
               );
             }
             const n = nodes.get(x.data?.id ?? "");
             if (!n) return "";
             if (n.kind === "stock" && n.row) {
               return tipTitle(escapeHtml(n.row.t ? `${n.row.t} · ${n.row.n}` : n.row.n)) +
-                tipRow(c.accent, "Funds buying", String(n.row.buyers), true) + tipRow(null, "$ added", usd(n.row.added));
+                tipRow(c.accent, "Funds buying", String(n.row.buyers), true) + tipRow(null, "$ added", money(n.row.added));
             }
             return tipTitle(escapeHtml(n.name)) + tipRow(c.muted, "Of these stocks, bought", String(n.degree));
           },

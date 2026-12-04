@@ -112,7 +112,8 @@ export function CountUp({ value, format, className }: { value: number; format: (
     return () => ctl.stop();
   }, [armed, inView, value, reduced]);
   return (
-    <span ref={ref} className={cx("num inline-grid", className)}>
+    // a display figure (the home counters, 28px+): sans with tabular digits, like every other headline number
+    <span ref={ref} className={cx("fig inline-grid", className)}>
       {/* both layers share one grid cell: the invisible final value reserves the width, so nothing shifts while counting */}
       <span className="invisible [grid-area:1/1]" aria-hidden>{format(value)}</span>
       <span className="[grid-area:1/1]" aria-hidden>{format(armed && !reduced ? shown : value)}</span>
@@ -133,7 +134,7 @@ export const GLOSSARY: Record<string, string> = {
   consensus: "Stocks that several tracked funds bought (new position or added shares) in the same quarter.",
   options: "Listed puts and calls. 13F reports the value of the underlying shares, so they are shown separately and never counted in stock weights.",
   SPY: "The SPDR S&P 500 ETF, used as the benchmark for the whole US large-cap market.",
-  "filing deadline": "Managers have 45 days after each quarter ends to file their 13F, so the data is always at least a few weeks old.",
+  "filing deadline": "Managers have 45 days after each quarter ends to file their 13F (the next business day when that falls on a weekend or holiday), so the data is always at least a few weeks old.",
 };
 
 export function Term({ term, children }: { term: keyof typeof GLOSSARY | string; children?: React.ReactNode }) {
@@ -186,7 +187,8 @@ export function StarButton({ kind, id, label }: { kind: "funds" | "stocks"; id: 
       type="button"
       onClick={() => toggleWatch(kind, id)}
       aria-pressed={on}
-      aria-label={on ? `Remove ${label} from watchlist` : `Add ${label} to watchlist`}
+      // starts with the visible word, so voice control ("click Watch") finds it; aria-pressed carries the state
+      aria-label={on ? `Watching ${label}` : `Watch ${label}`}
       className={cx(
         "press inline-flex h-10 items-center gap-2 rounded-full border px-3.5 text-[13px] font-medium",
         on ? "border-accent/40 bg-accent-soft text-accent" : "border-border text-muted hover:border-border-strong hover:text-text",
@@ -253,7 +255,8 @@ export function TickerLink({ s, t, n, className }: { s: string | null; t: string
   const body = (
     <span className={cx("flex min-w-0 items-baseline gap-2", className)}>
       {t && <span className="num shrink-0 font-semibold text-text">{t}</span>}
-      <span className={cx("min-w-0 truncate", t ? "text-muted" : "text-text")}>{n}</span>
+      {/* a name that is just the ticker again ('SLM SLM') adds nothing */}
+      {(!t || n !== t) && <span className={cx("min-w-0 truncate", t ? "text-muted" : "text-text")}>{n}</span>}
     </span>
   );
   return s ? (

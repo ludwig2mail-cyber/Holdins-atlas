@@ -6,14 +6,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/lib/data";
 import { confettiOnce } from "@/lib/delight";
-import { date, quarterLabel } from "@/lib/format";
+import { date, money, quarterLabel } from "@/lib/format";
 import { useQuarter, useReducedMotion } from "@/lib/state";
 import type { ConsensusRow } from "@/lib/types";
 import TimeMachine from "../TimeMachine";
 import { Card, DataNote, EmptyState, SectionHeading, Skeleton, Term, cx } from "../ui";
 import { sliceRows, type BoardSlice } from "./board-slice";
 import { ConsensusTable, type Origin } from "./ConsensusTable";
-import { CHART_MAX, CHART_MAX_PHONE, DEFAULT_FILTERS, chartCut, derive, int, label, usd, usePhone, type ChartCut, type Derived, type Filters, type FundInfo } from "./compute";
+import { CHART_MAX, CHART_MAX_PHONE, DEFAULT_FILTERS, chartCut, derive, int, label, usePhone, type ChartCut, type Derived, type Filters, type FundInfo } from "./compute";
 import { FilterBar } from "./Filters";
 
 const BubbleChart = dynamic(() => import("./BubbleChart"), { ssr: false, loading: () => <Skeleton className="h-[340px] sm:h-[440px]" /> });
@@ -35,7 +35,10 @@ export default function ConsensusBoard({ fundList, initial }: {
   // the quarter of the board on screen (useData keeps the previous quarter's rows while the next one loads)
   const [boardQ, setBoardQ] = useState(quarter);
   if (board && !loading && boardQ !== quarter) setBoardQ(quarter);
-  const info = meta.quarterInfo[quarter];
+  // what the headings name: the quarter of the rows on screen, so a quarter switch never labels the old rows with
+  // the new quarter while its board loads (the selector and scrubber already show the new one)
+  const shownQ = board ? boardQ : quarter;
+  const info = meta.quarterInfo[shownQ];
 
   const funds = useMemo(() => new Map<string, FundInfo>(fundList.map((f) => [f.slug, f])), [fundList]);
 
@@ -122,7 +125,7 @@ export default function ConsensusBoard({ fundList, initial }: {
     if (firstQuarter) {
       return (
         <EmptyState title="Nothing to compare yet">
-          Buying is measured against the previous quarter, and {quarterLabel(quarter)} is the first one on record. Step forward a quarter to see the board.
+          Buying is measured against the previous quarter, and {quarterLabel(shownQ)} is the first one on record. Step forward a quarter to see the board.
         </EmptyState>
       );
     }
@@ -133,7 +136,7 @@ export default function ConsensusBoard({ fundList, initial }: {
     ].filter(Boolean).join(" ");
     return (
       <EmptyState title="No stock matches these filters">
-        No stock was bought by <span className="num">{filters.minFunds}+</span> {scope} in {quarterLabel(quarter)}.{" "}
+        No stock was bought by <span className="num">{filters.minFunds}+</span> {scope} in {quarterLabel(shownQ)}.{" "}
         <button type="button" onClick={() => setFilters(DEFAULT_FILTERS)} className="font-medium text-text underline underline-offset-4">Reset filters</button>
       </EmptyState>
     );
@@ -152,7 +155,7 @@ export default function ConsensusBoard({ fundList, initial }: {
       <section aria-labelledby="cons-chart" className="mb-16">
         <SectionHeading
           id="cons-chart"
-          title={`Where the funds agreed in ${quarterLabel(quarter)}`}
+          title={`Where the funds agreed in ${quarterLabel(shownQ)}`}
           sub={!source ? <Skeleton className="h-4 w-72" /> : rows.length > 0 ? <Lead rows={rows} counts={counts} filtered={filtered} newOnly={filters.newOnly} /> : undefined}
           right={source && rows.length > 0 ? (
             <div className="num text-[13px] text-muted">
@@ -183,7 +186,7 @@ export default function ConsensusBoard({ fundList, initial }: {
                   fundsTracked={meta.fundsTracked}
                   onPick={onPick}
                   compact={phone}
-                  ariaLabel={chartLabel(rows, counts, chart, who, quarter)}
+                  ariaLabel={chartLabel(rows, counts, chart, who, shownQ)}
                 />
               ) : (
                 <Skeleton className="h-[340px] sm:h-[440px]" />
@@ -258,7 +261,7 @@ export default function ConsensusBoard({ fundList, initial }: {
               <div className="px-4 py-12 text-center text-[13px] text-muted">No consensus stocks to connect under these filters.</div>
             )}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-3 pb-2 text-[12px] text-muted">
-              <span className="flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-2.5 rounded-full bg-accent" />Stock, ranked clockwise from the top (size = funds buying)</span>
+              <span className="flex items-start gap-1.5"><span aria-hidden className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-accent" />Stock, ranked clockwise from the top (size = funds buying)</span>
               <span className="flex items-center gap-1.5"><span aria-hidden className="h-2 w-2 rounded-full border border-muted bg-surface-3" />Fund</span>
               <span>{phone ? "Tap" : "Click"} a node to open it</span>
             </div>
@@ -271,13 +274,13 @@ export default function ConsensusBoard({ fundList, initial }: {
       {/* 5. Provenance */}
       <footer className="space-y-2 border-t border-border pt-6">
         <DataNote
-          quarter={quarter}
+          quarter={shownQ}
           extra={info ? <><span className="num">{info.filed}</span> of <span className="num">{meta.fundsTracked}</span> funds filed · <Term term="filing deadline">deadline</Term> {date(info.deadline)}</> : undefined}
         />
         <p className="text-[12px] text-muted">
           A buy = new position or added shares vs the previous quarter (split-adjusted). <Term term="options">Options</Term> excluded.
           The board covers every stock that at least 2 tracked funds bought in the quarter
-          {boardSize !== undefined ? <> (<span className="num">{int(boardSize)}</span> in {quarterLabel(quarter)}, ETFs included, before filters)</> : null};
+          {boardSize !== undefined && !firstQuarter ? <> (<span className="num">{int(boardSize)}</span> in {quarterLabel(shownQ)}, ETFs included, before filters)</> : null};
           style and new-position filters recount each stock&apos;s buyers from the full list of funds.
           Historical data, not investment advice.
         </p>
@@ -296,13 +299,13 @@ function Lead({ rows, counts, filtered, newOnly }: { rows: Derived[]; counts: nu
   const name = (r: Derived) => (r.t ? `${r.n} (${r.t})` : r.n);
   const N = <span className="num">{n}</span>;
   if (nTied === 1) {
-    return <>{N} {who} {verb} <span className="text-text">{name(tied[0])}</span>, adding <span className="num">{usd(tied[0].added)}</span>: the broadest agreement of the quarter.</>;
+    return <>{N} {who} {verb} <span className="text-text">{name(tied[0])}</span>, adding <span className="num">{money(tied[0].added)}</span>: the broadest agreement of the quarter.</>;
   }
   if (nTied <= 3) {
     const names = tied.map(name);
     return <>{N} {who} each {verb} <span className="text-text">{names.slice(0, -1).join(", ")} and {names[names.length - 1]}</span>: the broadest agreement of the quarter.</>;
   }
-  return <><span className="num">{nTied}</span> stocks were each {newOnly ? "opened as a new position by" : "bought by"} {N} {who}, led by <span className="text-text">{name(tied[0])}</span> (<span className="num">{usd(tied[0].added)}</span> added).</>;
+  return <><span className="num">{nTied}</span> stocks were each {newOnly ? "opened as a new position by" : "bought by"} {N} {who}, led by <span className="text-text">{name(tied[0])}</span> (<span className="num">{money(tied[0].added)}</span> added).</>;
 }
 
 /** Rows per buyer count (index = funds buying). */
@@ -336,7 +339,7 @@ function PlotNote({ counts, chart, who }: { counts: number[]; chart: ChartCut; w
 
 function chartLabel(rows: Derived[], counts: number[], chart: ChartCut, who: string, q: string): string {
   if (!rows.length) return `Consensus bubble chart for ${quarterLabel(q)}: no stocks match.`;
-  const top = rows.slice(0, 3).map((r) => `${label(r, 30)} (${r.buyers} funds, ${usd(r.added)})`).join("; ");
+  const top = rows.slice(0, 3).map((r) => `${label(r, 30)} (${r.buyers} funds, ${money(r.added)})`).join("; ");
   const total = counts.reduce((a, n) => a + n, 0);
   const what = chart.plotted.length < total ? plotText(counts, chart, who) : `Plotting all ${int(total)} stocks.`;
   return `Bubble chart of consensus stocks in ${quarterLabel(q)}, by funds buying and dollars added. ${what} Top: ${top}. The table below lists every stock.`;

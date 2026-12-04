@@ -7,7 +7,7 @@ import type { ScoreRow } from "@/lib/types";
 import { Card, EmptyState, FundAvatar, Term, cx } from "../ui";
 import { MethodToggle } from "./controls";
 import { ScoreTerm } from "./ScoreTerm";
-import { BEST_DESC, COVERAGE_MIN, SCORABLE_MIN, SORT_LABEL, cashPeriods, excessOf, fixedPct, metricValue, pts, reasonText, shortOfPrices, sortRows, splitScored, totalPct, type Method, type SortKey } from "./util";
+import { BEST_DESC, COVERAGE_MIN, SCORABLE_MIN, SORT_LABEL, cashPeriods, coveragePct, isLevel, excessOf, fixedPct, metricValue, pts, reasonText, shortOfPrices, sortRows, splitScored, totalPct, type Method, type SortKey } from "./util";
 
 /** One formatter per column, fixed decimals so every figure in a column lines up. */
 const FMT: Record<SortKey, (v: number | null | undefined) => string> = {
@@ -25,13 +25,14 @@ function Coverage({ r, className }: { r: ScoreRow; className?: string }) {
   const cash = cashPeriods(r);
   return (
     <span className={cx("block text-[12px] text-muted", className)}>
-      Price coverage <span className="num">{pct(c, 0)}</span>
+      Price coverage <span className="num">{coveragePct(c)}</span>
       {cash > 0 && (
         <>
-          {/* a comma, not a "·", so a wrapped line never starts with a stray separator */}
+          {/* a comma, not a "·", so a wrapped line never starts with a stray separator. "Not copied", not "in cash":
+              filings before a copy's first trade only delay its start, they are not time in cash. */}
           ,{" "}
           <span className="whitespace-nowrap">
-            <span className="num">{cash}</span> of <span className="num">{r.periods}</span> in cash
+            <span className="num">{cash}</span> of <span className="num">{r.periods}</span> not copied
           </span>
         </>
       )}
@@ -67,7 +68,7 @@ function NotScored({ rows }: { rows: ScoreRow[] }) {
                     <span className="num">{r.scorablePeriods ?? 0}</span> of <span className="num">{r.periods}</span> filings copyable
                     {r.coverage != null && (
                       <>
-                        {" "}· price coverage <span className="num">{pct(r.coverage, 0)}</span>
+                        {" "}· price coverage <span className="num">{coveragePct(r.coverage)}</span>
                       </>
                     )}
                   </>
@@ -87,19 +88,21 @@ function Excess({ v, max, className }: { v: number | null; max: number; classNam
   if (v == null) return <span className="text-muted">—</span>;
   const w = max > 0 ? Math.max(3, Math.min(50, (Math.abs(v) / max) * 50)) : 0;
   const up = v >= 0;
+  // within 0.05 pts: level with SPY, not a red "▼ 0.0 pts"
+  const level = isLevel(v);
   return (
     <span className={cx("flex items-center gap-3", className)}>
       <span aria-hidden className="relative block h-[6px] min-w-0 flex-1 rounded-full bg-surface-3">
         <span className="absolute inset-y-[-3px] left-1/2 w-px bg-border-strong" />
         <span
-          className={cx("absolute inset-y-0 rounded-full", up ? "left-1/2 bg-buy" : "right-1/2 bg-sell")}
+          className={cx("absolute inset-y-0 rounded-full", up ? "left-1/2" : "right-1/2", level ? "bg-faint" : up ? "bg-buy" : "bg-sell")}
           style={{ width: `${w}%` }}
         />
       </span>
-      <span className={cx("num w-[88px] shrink-0 whitespace-nowrap text-right text-[13px]", up ? "text-buy" : "text-sell")}>
-        <span aria-hidden className="mr-1 text-[9px]">{up ? "▲" : "▼"}</span>
+      <span className={cx("num w-[88px] shrink-0 whitespace-nowrap text-right text-[13px]", level ? "text-muted" : up ? "text-buy" : "text-sell")}>
+        {!level && <span aria-hidden className="mr-1 text-[9px]">{up ? "▲" : "▼"}</span>}
         {pts(v)}
-        <span className="sr-only">{up ? " ahead of" : " behind"} SPY</span>
+        <span className="sr-only">{level ? ", level with" : up ? " ahead of" : " behind"} SPY</span>
       </span>
     </span>
   );
@@ -267,9 +270,10 @@ export default function Leaderboard({ rows, method, onMethod, selected, onSelect
       </Card>
       <p className="mt-3 text-[12px] leading-relaxed text-muted">
         Excess = copycat <Term term="CAGR">CAGR</Term> minus SPY&apos;s over the same dates, in percentage points. Max{" "}
-        <Term term="drawdown">drawdown</Term> and <Term term="volatility">volatility</Term> are measured on weekly values;{" "}
+        <Term term="drawdown">drawdown</Term> and <Term term="volatility">volatility</Term> are measured on daily closes;{" "}
         <Term term="hit rate">hit rate</Term> counts the filing-to-filing periods the copy could follow. Time{" "}
-        <ScoreTerm term="in cash">in cash</ScoreTerm> earns nothing, which flattens a copy&apos;s line and its CAGR.
+        <ScoreTerm term="in cash">in cash</ScoreTerm> earns nothing, which flattens a copy&apos;s line and its CAGR. A filing is
+        not copied when too little of its top 10 had a price; before a copy&apos;s first trade that only delays its start.
       </p>
       </>
       )}

@@ -3,12 +3,12 @@
 // (largest = darkest), thin surface-coloured seams between bands, crosshair tooltip.
 import type { EChartsType } from "echarts/core";
 import { useMemo, useRef } from "react";
-import { pct, quarterLabel } from "@/lib/format";
+import { quarterLabel } from "@/lib/format";
 import { useTheme } from "@/lib/state";
 import type { Fund } from "@/lib/types";
 import { cx } from "../ui";
 import EChart, { axisStyle, readColors, tipRow, tipTitle, type ChartColors } from "../charts/EChart";
-import { historyZoom, pctFixed } from "./util";
+import { historyZoom, pctTidy } from "./util";
 
 type History = Fund["history"];
 const OTHER = "Everything else";
@@ -30,6 +30,11 @@ export default function HistoryChart({ history, markQ, name }: { history: Histor
   // Diversified funds: zoom the axis to the top 10 and leave "everything else" off the stack.
   const zoom = historyZoom(rows);
   const dataKey = `${keys.join()}|${qs[0]}|${qs.length}|${zoom}`;
+  // Axis ticks are quarters of the axis maximum: whole percentages ("25%", "4%") unless a step needs a decimal ("0.5%").
+  const step = ((zoom ?? 1) / 4) * 100;
+  const yDigits = Math.abs(step - Math.round(step)) < 1e-9 ? 0 : 1;
+  // Tickerless holdings (keys "CUSIP:…") are labelled by name, set in the text face rather than the ticker face.
+  const isName = (i: number) => keys[i].startsWith("CUSIP:");
 
   const hl = (type: "highlight" | "downplay", id: string) => chart.current?.dispatchAction({ type, seriesId: id });
 
@@ -77,8 +82,8 @@ export default function HistoryChart({ history, markQ, name }: { history: Histor
                 const other = rows.find((r) => r.q === ps[0].axisValue)?.other;
                 return (
                   tipTitle(quarterLabel(ps[0].axisValue)) +
-                  items.map((p) => tipRow(p.color, p.seriesName, pctFixed(p.value))).join("") +
-                  (other != null ? tipRow(c.surface3, OTHER, pctFixed(other)) : "")
+                  items.map((p) => tipRow(p.color, p.seriesName, pctTidy(p.value))).join("") +
+                  (other != null ? tipRow(c.surface3, OTHER, pctTidy(other)) : "")
                 );
               },
             },
@@ -100,7 +105,7 @@ export default function HistoryChart({ history, markQ, name }: { history: Histor
               max: zoom ?? 1,
               interval: (zoom ?? 1) / 4,
               ...axisStyle(c),
-              axisLabel: { ...axisStyle(c).axisLabel, formatter: (v: number) => pct(v, 1) },
+              axisLabel: { ...axisStyle(c).axisLabel, formatter: (v: number) => `${(v * 100).toFixed(yDigits)}%` },
             },
             series: [
               // The dashed marker rides on the top band that is drawn; series ids stay stable so options merge cleanly.
@@ -114,14 +119,14 @@ export default function HistoryChart({ history, markQ, name }: { history: Histor
         {keys.map((k, i) => (
           <li key={k} className="flex min-w-0 items-center gap-2" onMouseEnter={() => hl("highlight", k)} onMouseLeave={() => hl("downplay", k)}>
             <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: legendColors[i] }} />
-            <span className="num truncate text-text" title={labels[i]}>{labels[i]}</span>
-            <span className="num ml-auto text-muted">{pctFixed(markRow.w[i])}</span>
+            <span className={cx("truncate text-text", !isName(i) && "num")} title={labels[i]}>{labels[i]}</span>
+            <span className="num ml-auto shrink-0 text-muted">{pctTidy(markRow.w[i])}</span>
           </li>
         ))}
         <li className={cx("flex min-w-0 items-center gap-2", keys.length % 2 === 0 && "col-span-2 sm:col-span-1")} onMouseEnter={() => hl("highlight", "__other")} onMouseLeave={() => hl("downplay", "__other")}>
           <span aria-hidden className={cx("h-2.5 w-2.5 shrink-0 rounded-[3px] border border-border-strong", zoom ? "border-dashed" : "bg-surface-3")} />
           <span className="truncate text-muted" title={zoom ? "Not drawn: the axis is zoomed to the top 10" : undefined}>{OTHER}</span>
-          <span className="num ml-auto text-muted">{pctFixed(markRow.other)}</span>
+          <span className="num ml-auto shrink-0 text-muted">{pctTidy(markRow.other)}</span>
         </li>
       </ul>
     </div>

@@ -56,7 +56,7 @@ export function Facts({ items, className }: { items: { label: React.ReactNode; v
       {items.map((it, i) => (
         <div key={i} className="bg-surface px-5 py-4 sm:py-5">
           <dt className="text-[12px] font-medium uppercase tracking-[0.06em] text-muted">{it.label}</dt>
-          <dd className="num mt-2 text-[20px] font-medium sm:text-[22px] leading-tight tracking-[-0.02em] text-text">{it.value}</dd>
+          <dd className="fig mt-2 text-[20px] font-medium leading-tight tracking-[-0.02em] text-text sm:text-[22px]">{it.value}</dd>
           {it.sub && <dd className="mt-1 text-[12px] leading-snug text-muted">{it.sub}</dd>}
         </div>
       ))}

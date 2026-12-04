@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import FundsIndex, { type FundCard } from "@/components/fund/FundsIndex";
 import { getFunds, readData } from "@/lib/server-data";
 import type { Fund } from "@/lib/types";
-import { secLabel } from "@/components/fund/util";
+import { shortName } from "@/components/fund/util";
 
 export const metadata: Metadata = {
   title: "Funds",
@@ -15,7 +15,7 @@ export default function FundsPage() {
     const f = readData<Fund>(`fund/${e.slug}.json`);
     const q: FundCard["q"] = {};
     for (const x of f.quarters) {
-      q[x.q] = [x.stockValue, x.filedAt, x.top10, x.n, (f.treemaps[x.q] ?? []).slice(0, 3).map((t) => [secLabel(t, 20), !!t.t] as [string, boolean])];
+      q[x.q] = [x.stockValue, x.filedAt, x.top10, x.n, (f.treemaps[x.q] ?? []).slice(0, 3).map((t) => [t.t ?? shortName(t.n), !!t.t] as [string, boolean])];
     }
     return { slug: e.slug, name: e.name, manager: e.manager, style: e.style, initials: e.initials, q };
   });

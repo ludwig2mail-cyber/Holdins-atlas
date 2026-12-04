@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { date } from "@/lib/format";
 import EChart, { axisStyle, tipRow, tipTitle } from "../charts/EChart";
-import { START_CASH, dollars, kDollars, niceRange, spreadLabels, yearTick, type Curve } from "./util";
+import { START_CASH, dollars, endDollars, kDollars, niceRange, spreadLabels, yearTick, type Curve } from "./util";
 
 const GRID = { left: 52, right: 76, top: 16, bottom: 28 };
 
@@ -36,7 +36,7 @@ export default function ScoreCurveChart({ curve, name, methodKey }: { curve: Cur
             show: true,
             distance: 8,
             offset: [0, off],
-            formatter: (p: { value: [string, number] }) => `{n|${title}}\n{v|${kDollars(p.value[1])}}`,
+            formatter: (p: { value: [string, number] }) => `{n|${title}}\n{v|${endDollars(p.value[1])}}`,
             rich: {
               n: { color: c.muted, fontSize: 11, lineHeight: 14 },
               v: { color, fontSize: 12, lineHeight: 15, fontWeight: 600, fontFamily: "var(--font-geist-mono), ui-monospace" },
@@ -51,7 +51,7 @@ export default function ScoreCurveChart({ curve, name, methodKey }: { curve: Cur
                 lineStyle: { color: c.text, opacity: 0.3, width: 1 },
                 crossStyle: { color: c.text, opacity: 0.3, width: 1 },
                 label: { backgroundColor: c.surface3, color: c.text, fontSize: 11, fontFamily: "var(--font-geist-mono), ui-monospace",
-                  formatter: (p: { axisDimension: string; value: number }) => (p.axisDimension === "x" ? date(new Date(p.value).toISOString()) : kDollars(p.value)) },
+                  formatter: (p: { axisDimension: string; value: number }) => (p.axisDimension === "x" ? date(new Date(p.value).toISOString()) : endDollars(p.value)) },
               },
               formatter: (ps: { seriesId: string; value: [string, number]; color: string }[]) => {
                 if (!ps.length) return "";

@@ -495,7 +495,20 @@ def test_ui_pretty_keeps_acronyms_and_mixed_case():
     assert pretty("AT&T INC") == "AT&T Inc"
     assert pretty("COCA-COLA CO") == "Coca-Cola Co"
     assert pretty("iShares Trust") == "iShares Trust"  # mixed case is the issuer's own spelling
-    assert pretty("ISHARES TR II") == "Ishares TR II" and pretty(None) == ""
+    assert pretty("ISHARES TR II") == "iShares TR II" and pretty(None) == ""  # brand spelling
+    assert pretty("ISHARES MSCI INDIA ETF") == "iShares MSCI India ETF"
+    assert pretty("BANK OF AMERICA CORP") == "Bank of America Corp" and pretty("JACK IN THE BOX INC") == "Jack in the Box Inc"
+    assert pretty("E.W. SCRIPPS CO") == "E.W. Scripps Co"
+
+
+def test_ui_pretty_recases_all_caps_names_with_a_mixed_case_legal_form():
+    from atlas.export import pretty, short_name
+    assert pretty("ELI LILLY & Co") == "Eli Lilly & Co" and short_name(pretty("ELI LILLY & Co")) == "Eli Lilly"
+    assert pretty("PROCTER & GAMBLE Co") == "Procter & Gamble Co"
+    assert pretty("BROOKFIELD Corp /ON/") == "Brookfield Corp"  # filer suffix goes on mixed-case names too
+    assert pretty("Core Scientific, Inc./tx") == "Core Scientific, Inc."
+    assert pretty("APA Corp") == "APA Corp" and pretty("BW LPG Ltd") == "BW LPG Ltd"  # ticker-like names stay
+    assert pretty("EMCOR Group") == "EMCOR Group" and pretty("nVent Electric plc") == "nVent Electric plc"
 
 
 def test_ui_describe_says_exit_and_small_weights_plainly():
@@ -535,6 +548,20 @@ def test_ui_short_name_drops_legal_forms_only():
     assert short_name("SPDR S&P 500 ETF Trust") == "SPDR S&P 500 ETF Trust"
     assert short_name("Elmet Group Co (The)") == "Elmet Group"
     assert short_name("Co") == "Co"  # never empties a name
+    assert short_name("Wells Fargo & Co") == "Wells Fargo" and short_name("KKR & Co Inc") == "KKR"  # no dangling '&'
+    assert short_name("Procter & Gamble Co") == "Procter & Gamble"
+    assert short_name("Medtronic plc") == "Medtronic" and short_name("Duke Energy CORP") == "Duke Energy"
+    assert short_name("lululemon athletica inc.") == "lululemon athletica"
+    assert short_name("Energy Transfer LP") == "Energy Transfer" and short_name("Heineken Holding N V") == "Heineken Holding"
+    assert short_name("Cemex Sab De Cv") == "Cemex" and short_name("Vista Energy, S.A.B. de C.V.") == "Vista Energy"
+    assert short_name("Associated Banc-Corp") == "Associated Banc-Corp"  # a form needs a space before it
+
+
+def test_filing_deadline_moves_to_the_next_business_day():
+    from atlas.edgar import filing_deadline
+    assert filing_deadline("2026Q2").isoformat() == "2026-08-14"  # a Friday: unchanged
+    assert filing_deadline("2026Q3").isoformat() == "2026-11-16"  # Sat Nov 14 -> Mon
+    assert filing_deadline("2025Q4").isoformat() == "2026-02-17"  # Sat Feb 14 -> Tue, after Presidents' Day
 
 
 def test_map_recycled_ticker_leaves_the_older_company():

@@ -107,3 +107,40 @@ export function historyStart(rows: { q: string; w: number[] }[], keepQ?: string)
   if (keep >= 0) start = Math.min(start, keep);
   return start >= 4 ? start : 0;
 }
+
+/**
+ * pctFixed for figures that can land exactly on a bound: "100%" and "0%" read as whole numbers ("100.0%" looks
+ * like a rounding artefact), everything else keeps its fixed decimals.
+ */
+export function pctTidy(v: number | null | undefined, digits = 1): string {
+  if (v === 0) return "0%";
+  if (v != null && Math.abs(v - 1) < 1e-9) return "100%";
+  // 99.96% must not round up to a whole book ("100.0%" beside a real "100%")
+  if (v != null && v < 1 && (v * 100).toFixed(digits) === (100).toFixed(digits)) return `>${(100 - 10 ** -digits).toFixed(digits)}%`;
+  return pctFixed(v, digits);
+}
+
+/** Whole percent for a coverage share, except that a share short of complete never reads "100%" ("99.8%" instead). */
+export function pctCover(v: number | null | undefined): string {
+  if (v == null || !isFinite(v)) return "—";
+  return v < 1 && Math.round(v * 100) === 100 ? pctTidy(v) : `${Math.round(v * 100)}%`;
+}
+
+// Trailing words of a filed issuer name that say nothing about the company (legal form and filing abbreviations).
+const LEGAL = new Set([
+  "inc", "in", "corp", "cor", "co", "company", "ltd", "limited", "plc", "pl", "pub", "lp", "l", "p", "llc", "del", "md",
+  "hldgs", "hldngs", "hldg", "holdings", "holding", "holdi", "group", "grp", "sa", "ag", "nv", "n", "v", "ab", "se", "&", "the",
+  "intl", "international",
+]);
+
+/**
+ * Short label for a tickerless issuer, for tiles and chart legends: legal form dropped, then the first two words if
+ * they fit ("Dish Network Corp" -> "Dish Network", "Western Digital Corp" -> "Western Digital"),
+ * otherwise the first word ("Seagate Technology Hldngs Pl" -> "Seagate"). The full filed name stays in tooltips and titles.
+ */
+export function shortName(n: string, max = 16): string {
+  const w = n.split(/\s+/).filter(Boolean);
+  while (w.length > 1 && LEGAL.has(w[w.length - 1].toLowerCase().replace(/[.,]/g, ""))) w.pop();
+  const two = w.slice(0, 2).join(" ");
+  return two.length <= max ? two : w[0].slice(0, max);
+}

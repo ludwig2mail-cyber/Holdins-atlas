@@ -14,6 +14,10 @@ const FIRST = 12;
 function wPct(w: number): string {
   return w < 0.0005 ? "<0.1%" : `${(w * 100).toFixed(1)}%`;
 }
+/** The "Only in …" summary: a whole portfolio reads "100%", not "100.0%" (nothing shared, so it is exact). */
+function sharePct(w: number, sharedWeight: number): string {
+  return sharedWeight === 0 && w >= 0.9995 ? "100%" : wPct(w);
+}
 
 export function SharedHoldings({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
   const [all, setAll] = useState(false);
@@ -28,7 +32,7 @@ export function SharedHoldings({ sides, cmp }: { sides: Side[]; cmp: Comparison 
     <div className="space-y-4">
       {cmp.shared.length === 0 ? (
         <EmptyState title="Nothing in common">
-          These portfolios do not share a single listed stock this quarter. Their bets are completely different.
+          These portfolios do not share a single listed stock this quarter. Their sector weights below can still lean the same way.
         </EmptyState>
       ) : (
         <Card>
@@ -114,7 +118,7 @@ function OnlyIn({ side, i, rows, total, sharedWeight }: { side: Side; i: number;
   const id = `only-${side.slug}`;
   const stats = (
     <>
-      <span className="num">{count(total)}</span> position{total === 1 ? "" : "s"} · <span className="num">{wPct(weight)}</span> of portfolio
+      <span className="num">{count(total)}</span> position{total === 1 ? "" : "s"} · <span className="num">{sharePct(weight, sharedWeight)}</span> of portfolio
     </>
   );
   return (

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { date, quarterLabel } from "@/lib/format";
 import type { QuarterMove } from "@/lib/types";
 import { ChangeChip, FundAvatar, cx } from "../ui";
-import { cusipOf, figure, moveText, shareChange, weight } from "./kinds";
+import { ACTION, cusipOf, figure, shareChange, weight } from "./kinds";
 
 export interface FundLite {
   name: string;
@@ -71,14 +71,14 @@ export function MoveCard({ m, fund, quarter, filed, busy, onShare, enter }: {
           them word for word, so it now only names the Share button for screen readers.
           The supporting figures wrap as one group, so on a narrow card they drop together under the headline
           instead of leaving the share change stranded on a line of its own. */}
-      <div className="mt-5 mb-6 flex flex-wrap items-end gap-x-8 gap-y-4">
+      <div className="mt-5 mb-6 flex flex-wrap items-end gap-x-6 gap-y-4">
         <dl>
           <div className="flex flex-col-reverse">
             <dt className="mt-2 text-[12px] text-muted">{fig.label}</dt>
             <dd className="fig text-[30px] font-medium leading-none tracking-[-0.02em] text-text">{fig.value}</dd>
           </div>
         </dl>
-        <dl className="flex items-end gap-x-8">
+        <dl className="flex items-end gap-x-6">
           <div className="flex flex-col-reverse">
             <dt className="mt-2 text-[12px] text-muted">{exit ? "of portfolio before" : m.c === "NEW" ? "of portfolio now" : "of portfolio"}</dt>
             <dd className="num whitespace-nowrap text-[17px] font-medium leading-none text-text">
@@ -103,7 +103,7 @@ export function MoveCard({ m, fund, quarter, filed, busy, onShare, enter }: {
           type="button"
           disabled={busy}
           onClick={() => onShare(m)}
-          aria-label={`Share image: ${moveText(m)}`}
+          aria-label={`Share image: ${fund.name}, ${(ACTION[m.c] ?? ACTION.NEW).word.toLowerCase()} in ${title}, ${fig.value} ${fig.label}`}
           className="press -my-1 inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-border px-3.5 text-[12px] font-medium text-muted hover:border-border-strong hover:text-text disabled:opacity-60 sm:h-8 sm:px-3"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>

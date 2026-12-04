@@ -72,7 +72,8 @@ function TwoFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
           )}
         </svg>
         <figcaption className="mt-6 grid grid-cols-3 gap-3 text-center">
-          {/* "Only Tiger Global", not "Only Tiger Global Management": a third of a phone screen fits two lines */}
+          {/* "Only Tiger Global", not "Only Tiger Global Management". A third of a phone screen may need three lines
+              ("Only / Pershing / Square"): never clip the name the key is for. */}
           <VennKey label={<>Only <span className="sr-only">in </span>{shortName(a.name, 40)}</>} title={a.name} value={onlyA} i={0} />
           <VennKey label="Held by both" value={p.shared} shared />
           <VennKey label={<>Only <span className="sr-only">in </span>{shortName(b.name, 40)}</>} title={b.name} value={onlyB} i={1} />
@@ -87,20 +88,27 @@ function TwoFunds({ sides, cmp }: { sides: Side[]; cmp: Comparison }) {
             The part of the two portfolios that is identical: for each shared stock, the smaller of the two weights, added up.
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-6">
-          {[0, 1].map((i) => (
-            <div key={i} className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Swatch i={i} />
-                <Label className="truncate">{sides[i].initials}</Label>
+        {p.shared === 0 ? (
+          /* nothing shared: one sentence, not two "0%" figures each saying "no stock in common" */
+          <p className="text-[13px] leading-relaxed text-muted">
+            Neither fund holds any stock the other holds this quarter, so no part of either portfolio is in shared stocks.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-6">
+            {[0, 1].map((i) => (
+              <div key={i} className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Swatch i={i} />
+                  <Label className="truncate">{sides[i].initials}</Label>
+                </div>
+                <div className="fig mt-2 text-[24px] font-medium leading-none text-text">{overlapPct(i === 0 ? p.wa : p.wb, p.shared)}</div>
+                <div className="mt-2 text-[12px] text-muted">
+                  <span className="num text-text">{money(i === 0 ? p.va : p.vb)}</span> of {sides[i].name}&apos;s portfolio is in the shared stocks
+                </div>
               </div>
-              <div className="fig mt-2 text-[24px] font-medium leading-none text-text">{overlapPct(i === 0 ? p.wa : p.wb, p.shared)}</div>
-              <div className="mt-2 text-[12px] text-muted">
-                <span className="num text-text">{money(i === 0 ? p.va : p.vb)}</span> of {sides[i].name}&apos;s portfolio is in the shared stocks
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </Card>
   );
@@ -112,15 +120,19 @@ function VennKey({ label, title, value, i, shared }: { label: React.ReactNode; t
       <div className="fig text-[24px] font-medium leading-none text-text">{count(value)}</div>
       <div className="mt-2 flex items-start justify-center gap-1.5 text-[12px] leading-snug text-muted">
         {i != null ? <Swatch i={i} className="mt-[3px]" /> : shared ? <SharedGlyph /> : null}
-        <span className="line-clamp-2 min-w-0" title={title}>{label}</span>
+        <span className="line-clamp-3 min-w-0 sm:line-clamp-2" title={title}>{label}</span>
       </div>
     </div>
   );
 }
 
-/** One fixed decimal; a real but tiny overlap reads "<0.1%", never "0%" next to "1 shared". */
+/**
+ * One fixed decimal; a real but tiny overlap reads "<0.1%", never "0%" next to "1 shared". With nothing shared the
+ * overlap is exactly zero, so it reads "0%", not a rounded-looking "0.0%".
+ */
 function overlapPct(v: number, shared: number): string {
-  if (shared > 0 && v < 0.0005) return "<0.1%";
+  if (shared === 0) return "0%";
+  if (v < 0.0005) return "<0.1%";
   return `${(v * 100).toFixed(1)}%`;
 }
 

@@ -85,7 +85,8 @@ function StockTitle({ r }: { r: { t: string | null; n: string } }) {
   return (
     <span className="flex min-w-0 items-baseline gap-2">
       {r.t && <span className="num">{r.t}</span>}
-      <span className="truncate text-[15px] font-normal text-muted">{r.n}</span>
+      {/* an issuer with no ticker: its name is the title, in the title's size and colour */}
+      <span className={cx("truncate", r.t ? "text-[15px] font-normal text-muted" : "text-text")}>{r.n}</span>
     </span>
   );
 }

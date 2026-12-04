@@ -2,13 +2,12 @@ import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import Link from "next/link";
-import Script from "next/script";
 import CommandPalette from "@/components/shell/CommandPalette";
 import TopBar from "@/components/shell/TopBar";
 import { date, quarterLabel } from "@/lib/format";
 import { getMeta } from "@/lib/server-data";
 import { COMPARE_URL_SCRIPT } from "@/components/compare/compute";
-import { QuarterProvider, THEME_SCRIPT } from "@/lib/state";
+import { QuarterProvider, THEME_SCRIPT, WATCHLIST_SCRIPT } from "@/lib/state";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,8 +15,8 @@ export const metadata: Metadata = {
   description: "What the world's top hedge funds and investors own, what they bought and sold each quarter, and where they agree. Built from SEC Form 13F filings.",
 };
 
+// theme-color is written by THEME_SCRIPT (it follows the stored theme, not the OS)
 export const viewport: Viewport = {
-  themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#0b0d10" }, { color: "#0b0d10" }],
   colorScheme: "dark light",
 };
 
@@ -26,10 +25,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <head>
-        <Script id="theme" strategy="beforeInteractive">{THEME_SCRIPT}</Script>
-        {/* a plain inline script (next/script's beforeInteractive runs only once the JS bootstraps): it must run before
-            the static HTML's first paint. The root layout is hydrated, never re-rendered, so React never creates it. */}
+        {/* plain inline scripts (next/script's beforeInteractive runs only once the JS bootstraps): they must run before
+            the static HTML's first paint. The root layout is hydrated, never re-rendered, so React never creates them. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: COMPARE_URL_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: WATCHLIST_SCRIPT }} />
       </head>
       <body>
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2">

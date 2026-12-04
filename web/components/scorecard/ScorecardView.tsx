@@ -11,7 +11,7 @@ import { Card, EmptyState, Label, Skeleton, StyleTag, Term, cx } from "../ui";
 import { FundSelect, HonestyNote, MethodToggle, setMethod, useMethod } from "./controls";
 import Leaderboard from "./Leaderboard";
 import { ScoreTerm } from "./ScoreTerm";
-import { COVERAGE_MIN, SCORABLE_MIN, START_CASH, bestByCagr, fixedPct, cashPeriods, curveOf, dollars, excessOf, isScored, neededPeriods, reasonText, shortOfPrices } from "./util";
+import { COVERAGE_MIN, SCORABLE_MIN, START_CASH, bestByCagr, coveragePct, fixedPct, cashPeriods, isLevel, leadingSkipped, curveOf, dollars, excessOf, isScored, neededPeriods, reasonText, shortOfPrices } from "./util";
 
 const ScoreCurveChart = dynamic(() => import("./ScoreCurveChart"), {
   ssr: false,
@@ -37,7 +37,14 @@ function Tiles({ m }: { m: Metrics }) {
         label={<Term term="CAGR">CAGR</Term>}
         value={fixedPct(m.cagr)}
         sub={
-          ex == null ? <>SPY <span className="num">{fixedPct(m.spy_cagr)}</span></> : (
+          ex == null ? <>SPY <span className="num">{fixedPct(m.spy_cagr)}</span></> : isLevel(ex) ? (
+            <>
+              {/* within 0.05 pts: no red "▼ 0.0 pts behind" for a copy that matched SPY */}
+              <span className="block whitespace-nowrap lg:inline">Level with SPY</span>
+              <span className="hidden lg:inline"> · </span>
+              <span className="whitespace-nowrap">SPY <span className="num">{fixedPct(m.spy_cagr)}</span></span>
+            </>
+          ) : (
             <>
               <span className={cx("num block whitespace-nowrap lg:inline", ex >= 0 ? "text-buy" : "text-sell")}>
                 <span aria-hidden className="mr-1 text-[9px]">{ex >= 0 ? "▲" : "▼"}</span>
@@ -68,27 +75,41 @@ function Tiles({ m }: { m: Metrics }) {
   );
 }
 
-/** "Price coverage 81% · 21 of 35 filings copied, 14 in cash" */
-function CoverageLine({ row, m }: { row: ScoreRow; m: Metrics }) {
+/**
+ * "Price coverage 81% · 21 of 35 filings copied: 6 unpriced before the copy starts, 8 in cash". Filings before the
+ * first copyable one only delay the start (no flat stretch); only the later ones are time in cash. `lead` is null
+ * until the fund file is loaded, and then the split is left out rather than guessed.
+ */
+function CoverageLine({ row, m, lead }: { row: ScoreRow; m: Metrics; lead: number | null }) {
   const cov = row.coverage ?? m.coverage ?? null;
   const total = row.periods ?? m.total_periods;
   const copied = row.scorablePeriods ?? m.scorable_periods ?? m.periods;
-  const cash = cashPeriods({ scorablePeriods: copied, periods: total });
+  const skipped = cashPeriods({ scorablePeriods: copied, periods: total });
+  const before = lead == null ? 0 : Math.min(lead, skipped);
+  const cash = lead == null ? 0 : skipped - before;
   if (cov == null && total == null) return null;
   return (
     <p className="mt-1 text-[13px] text-muted">
       {cov != null && (
         <>
-          <ScoreTerm term="price coverage">Price coverage</ScoreTerm> <span className="num text-text">{pct(cov, 0)}</span>
+          <ScoreTerm term="price coverage">Price coverage</ScoreTerm> <span className="num text-text">{coveragePct(cov)}</span>
         </>
       )}
       {cov != null && total != null && " · "}
       {total != null && (
         <>
           <span className="num">{copied}</span> of <span className="num">{total}</span> filings copied
+          {before > 0 && (
+            <>
+              {cash > 0 ? ": " : ", "}
+              <span className="whitespace-nowrap"><span className="num">{before}</span> unpriced</span> before the copy starts
+            </>
+          )}
           {cash > 0 && (
             <>
-              , <span className="num">{cash}</span> <ScoreTerm term="in cash">in cash</ScoreTerm> (flat stretches in the chart)
+              {", "}
+              <span className="whitespace-nowrap"><span className="num">{cash}</span> <ScoreTerm term="in cash">in cash</ScoreTerm></span>{" "}
+              ({cash === 1 ? "the flat stretch" : "flat stretches"} in the chart)
             </>
           )}
         </>
@@ -138,7 +159,7 @@ function Unscored({ row }: { row: ScoreRow }) {
         <div className="mt-6 grid grid-cols-1 gap-px overflow-hidden rounded-[12px] border border-border bg-border sm:grid-cols-3">
           <Tile
             label={<ScoreTerm term="price coverage">Price coverage</ScoreTerm>}
-            value={pct(row.coverage, 0)}
+            value={coveragePct(row.coverage)}
             sub="of the top-10 value, on average"
           />
           <Tile
@@ -222,7 +243,7 @@ export default function ScorecardView({ rows }: { rows: ScoreRow[] }) {
                 </span>
                 <StyleTag style={row.style} />
               </p>
-              <CoverageLine row={row} m={m} />
+              <CoverageLine row={row} m={m} lead={fund?.slug === row.slug ? leadingSkipped(fund, m.start) : null} />
 
               <div className="mt-6">
                 {error && !curve ? (

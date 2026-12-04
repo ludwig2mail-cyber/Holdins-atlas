@@ -11,6 +11,21 @@ export function readLS<T>(key: string, fallback: T): T {
     return fallback;
   }
 }
+/** A stored string, whether it was saved JSON-encoded (as writeLS does) or set by hand as plain text. */
+export function readLSString(key: string): string | null {
+  try {
+    const v = localStorage.getItem(key);
+    if (v == null) return null;
+    try {
+      const p: unknown = JSON.parse(v);
+      return typeof p === "string" ? p : v;
+    } catch {
+      return v;
+    }
+  } catch {
+    return null;
+  }
+}
 export function writeLS(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
@@ -33,7 +48,7 @@ const QuarterContext = createContext<QuarterCtx | null>(null);
 export function QuarterProvider({ meta, children }: { meta: Meta; children: React.ReactNode }) {
   const [quarter, setQ] = useState(meta.latestQuarter);
   useEffect(() => {
-    const saved = readLS<string | null>("atlas.quarter", null);
+    const saved = readLSString("atlas.quarter");
     if (saved && meta.quarters.includes(saved)) setQ(saved);
   }, [meta.quarters]);
   const setQuarter = useCallback(
@@ -90,10 +105,16 @@ export function useTheme(): Theme {
     () => "dark",
   );
 }
-/** Inline in <head> so the right theme paints first. */
-export const THEME_SCRIPT = `try{var t=JSON.parse(localStorage.getItem("atlas.theme"));if(t==="light"){document.documentElement.dataset.theme="light";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content","#f7f7f5")})}}catch(e){}`;
+/**
+ * A plain inline script in <head>, so the right theme paints first (the value may be JSON-encoded, as writeLS saves it, or plain). It also creates the one theme-color meta: one that
+ * React rendered would be re-created on hydration once this script had changed it, leaving a stale duplicate.
+ */
+export const THEME_SCRIPT = `try{var t=localStorage.getItem("atlas.theme")}catch(e){}var l=t==='"light"'||t==="light";if(l)document.documentElement.dataset.theme="light";var m=document.createElement("meta");m.name="theme-color";m.content=l?"#f7f7f5":"#0b0d10";document.head.appendChild(m);`;
 
 // ---------------- watchlist ----------------
+/** Inline head script for /watchlist/: marks <html> when the stored list has items, so the static HTML can show its
+ * empty state at first paint (the common first visit) and a skeleton instead for a reader with starred items. */
+export const WATCHLIST_SCRIPT = `if(/\\/watchlist\\/?$/.test(location.pathname))try{var w=JSON.parse(localStorage.getItem("atlas.watchlist")||"null");if(w&&((w.funds||[]).length||(w.stocks||[]).length))document.documentElement.dataset.wlItems=""}catch(e){}`;
 export interface Watchlist {
   funds: string[];
   stocks: string[];

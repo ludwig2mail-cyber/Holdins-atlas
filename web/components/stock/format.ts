@@ -1,5 +1,5 @@
-// Fixed-decimal formatters for the stock page. lib/format trims trailing zeros ("$7B" next to "$1.7B"); in stat tiles
-// and right-aligned columns that reads as uneven precision, so these always keep one decimal below 100 of a unit.
+// Fixed-decimal formatters for the stock page: one decimal below 100 of a unit ("$7.0B" next to "$1.7B"), like
+// lib/format, but counts in columns drop it from 100 up ("228M") and stat tiles can keep it everywhere ("$155.4B").
 
 /**
  * units: [from, divisor, suffix]; counts below 10,000 stay whole ("5,761"). Columns drop the decimal from 100 of a

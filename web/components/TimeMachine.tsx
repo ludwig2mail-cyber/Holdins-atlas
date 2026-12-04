@@ -91,6 +91,9 @@ export default function TimeMachine({ quarters, value, onChange, className }: {
         .tm-range::-webkit-slider-thumb{appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:var(--text);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--border-strong);transition:transform 160ms var(--ease-out)}
         .tm-range::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--text);border:3px solid var(--bg)}
         .tm-range:active::-webkit-slider-thumb{transform:scale(1.15)}
+        .tm-range:focus-visible{outline:none}
+        .tm-range:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
+        .tm-range:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
       `}</style>
     </div>
   );

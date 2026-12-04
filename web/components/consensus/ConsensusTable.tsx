@@ -5,7 +5,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChangeChip, FundAvatar, Label, Skeleton, StyleTag, TickerLink, cx } from "../ui";
-import { TABLE_PAGE, TABLE_PAGE_PHONE, int, signedUsd, usd, usePhone, weightPct, type Derived, type FundInfo } from "./compute";
+import { money, signedMoney } from "@/lib/format";
+import { TABLE_PAGE, TABLE_PAGE_PHONE, heldPct, int, usePhone, type Derived, type FundInfo } from "./compute";
 
 type SortKey = "rank" | "stock" | "buyers" | "added" | "holders" | "sellers";
 
@@ -146,7 +147,7 @@ export function ConsensusTable({ rows, total, funds, open, onToggle, reveal = nu
                   </div>
                   <div>
                     <dt><Label className="text-[11px]">$ added</Label></dt>
-                    <dd className="num mt-1 text-[15px] text-text">{usd(r.added)}</dd>
+                    <dd className="num mt-1 text-[15px] text-text">{money(r.added)}</dd>
                   </div>
                   <div>
                     <dt><Label className="text-[11px]">Holders</Label></dt>
@@ -228,7 +229,7 @@ export function ConsensusTable({ rows, total, funds, open, onToggle, reveal = nu
                       {r.newBuyers > 0 ? `${r.newBuyers} new position${r.newBuyers === 1 ? "" : "s"}` : "all added shares"}
                     </div>
                   </td>
-                  <td className="num px-3 py-3.5 text-right align-top text-[14px] text-text">{usd(r.added)}</td>
+                  <td className="num px-3 py-3.5 text-right align-top text-[14px] text-text">{money(r.added)}</td>
                   <td className="num px-3 py-3.5 text-right align-top text-[14px] text-text">{r.holders}</td>
                   <td className="num hidden px-3 py-3.5 text-right align-top text-[14px] md:table-cell">
                     <span className={r.sellers ? "text-text" : "text-muted"}>{r.sellers}{r.sellersExact ? "" : "+"}</span>
@@ -323,9 +324,9 @@ function Detail({ r, funds, pending }: { r: Derived; funds: Map<string, FundInfo
               </Link>
               <span className="justify-self-end sm:justify-self-start"><ChangeChip c={b.c} /></span>
               <span className="col-span-2 pl-[38px] text-[12px] text-muted sm:col-span-1 sm:pl-0 sm:text-right sm:text-[13px] sm:text-text">
-                <span className="num">{signedUsd(b.vd)}</span><span className="sm:hidden"> · <span className="num">{weightPct(b.wa)}</span> of portfolio</span>
+                <span className="num">{signedMoney(b.vd)}</span><span className="sm:hidden"> · <span className="num">{heldPct(b.wa)}</span> of portfolio</span>
               </span>
-              <span className="num hidden text-right text-[13px] text-muted sm:block">{weightPct(b.wa)}</span>
+              <span className="num hidden text-right text-[13px] text-muted sm:block">{heldPct(b.wa)}</span>
             </li>
           );
         })}
@@ -337,7 +338,7 @@ function Detail({ r, funds, pending }: { r: Derived; funds: Map<string, FundInfo
             <Link key={s.f} href={`/fund/${s.f}/`} className="inline-flex items-center gap-1.5 rounded hover:text-text">
               <ChangeChip c={s.c} />
               <span className="text-text">{funds.get(s.f)?.name ?? s.f}</span>
-              <span className="num">{usd(s.vd)}</span>
+              <span className="num">{money(s.vd)}</span>
             </Link>
           ))}
           {r.sellersExact

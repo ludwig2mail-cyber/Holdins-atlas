@@ -57,7 +57,7 @@ export function FilterBar({ value, onChange, sectors }: { value: Filters; onChan
         <label className="relative min-w-0 flex-1 sm:flex-none">
           <span className="sr-only">Sector</span>
           <select value={value.sector} onChange={(e) => set({ sector: e.target.value })}
-            className={cx("h-10 w-full cursor-pointer appearance-none truncate rounded-full border bg-surface pl-3 pr-8 text-[13px] font-medium sm:h-9 sm:w-auto sm:max-w-[220px]",
+            className={cx("h-10 w-full cursor-pointer appearance-none truncate rounded-full border bg-surface pl-3 pr-8 text-[13px] font-medium sm:h-9 sm:w-[216px]",
               value.sector ? "border-accent/40 text-accent" : "border-border text-muted hover:border-border-strong hover:text-text")}>
             <option value="">All sectors</option>
             {sectors.map((s) => <option key={s} value={s}>{s}</option>)}

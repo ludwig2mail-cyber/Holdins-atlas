@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import EChart, { tipRow, tipTitle, type ChartColors } from "./EChart";
 import { money, pct } from "@/lib/format";
 import type { ChangeType, Tile } from "@/lib/types";
+import { shortName } from "../fund/util";
 
 const GLYPH: Partial<Record<ChangeType, string>> = { NEW: "✦ ", ADD: "▲ ", TRIM: "▼ " };
 
@@ -99,8 +100,9 @@ export default function Treemap({ tiles, height = 380, ariaLabel, linkStocks = t
               position: "insideTopLeft",
               padding: [PAD_Y, PAD_X],
               overflow: "truncate",
+              ellipsis: "…",
               formatter: (p: { data: { name: string; value: number; change?: ChangeType | null; size: string } }) =>
-                `{t${p.data.size}|${anonymous ? "" : GLYPH[p.data.change ?? "HOLD"] ?? ""}${p.data.name}}\n{w${p.data.size}|${(p.data.value * 100).toFixed(1)}%}`,
+                `{t${p.data.size}|${anonymous ? "" : GLYPH[p.data.change ?? "HOLD"] ?? ""}${p.data.name}}\n{w${p.data.size}|${pct(p.data.value)}}`,
               rich: Object.fromEntries(SIZES.flatMap(([k, tf, tl, wf, wl]) => [
                 [`t${k}`, { fontSize: tf, fontWeight: 600, color: c.text, fontFamily: "var(--font-geist-mono)", lineHeight: tl }],
                 [`w${k}`, { fontSize: wf, color: c.text, opacity: 0.75, fontFamily: "var(--font-geist-mono)", lineHeight: wl }],
@@ -144,10 +146,4 @@ export default function Treemap({ tiles, height = 380, ariaLabel, linkStocks = t
       }}
     />
   );
-}
-
-/** "Seagate Technology Holdings" -> "Seagate"; keeps a second word when the first is too short to recognise. */
-function shortName(n: string): string {
-  const w = n.split(/\s+/);
-  return (w[0].length < 4 && w[1] ? `${w[0]} ${w[1]}` : w[0]).slice(0, 14);
 }

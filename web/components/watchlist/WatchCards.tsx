@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useData } from "@/lib/data";
 import { count, date, money, quarterLabel, signedMoney, signedPct } from "@/lib/format";
 import type { ChangeType, FundQuarterDetail, Move, StockFile, Style } from "@/lib/types";
-import { Card, ChangeChip, FundAvatar, Label, Skeleton, StyleTag, TickerLink, cx } from "../ui";
+import { Card, ChangeChip, FundAvatar, Label, Skeleton, StyleTag, Term, TickerLink, cx } from "../ui";
 
 export interface WatchFund {
   slug: string;
@@ -14,13 +14,14 @@ export interface WatchFund {
   initials: string;
   /** newest quarter this fund filed for */
   lq: string;
-  /** reported value, stock positions and filing date for lq */
+  /** total reported value (option notional included), stock portfolio value, stock positions and filing date for lq */
   v: number;
+  sv: number;
   n: number;
   f: string;
-  /** previous quarter and its value, when there is one */
+  /** previous filed quarter and its stock portfolio value, when there is one */
   pq: string | null;
-  pv: number | null;
+  psv: number | null;
 }
 
 type MoveKind = "NEW" | "ADD" | "TRIM" | "EXIT";
@@ -87,7 +88,8 @@ export function FundWatchCard({ slug, fund, fresh, latestQuarter, onRemove }: {
     );
   }
 
-  const change = fund.pv ? fund.v / fund.pv - 1 : null;
+  const change = fund.psv ? fund.sv / fund.psv - 1 : null;
+  const hasOptionValue = fund.v > fund.sv * 1.001;
   const top: (Move & { c: MoveKind })[] = data
     ? KINDS.flatMap((c) => data.moves[c].map((m) => ({ ...m, c })))
         .sort((a, b) => Math.abs(b.vd) - Math.abs(a.vd))
@@ -113,10 +115,17 @@ export function FundWatchCard({ slug, fund, fresh, latestQuarter, onRemove }: {
       </div>
 
       <div className="mt-6">
-        <Label>Reported value · {quarterLabel(fund.lq)}</Label>
-        <div className="fig mt-2 text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{money(fund.v)}</div>
+        <Label>Stock portfolio · {quarterLabel(fund.lq)}</Label>
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="fig text-[28px] font-medium leading-none tracking-[-0.02em] text-text">{money(fund.sv)}</span>
+          {hasOptionValue && (
+            <span className="text-[12px] text-muted">
+              <span className="num">{money(fund.v)}</span> incl. <Term term="options">options</Term>
+            </span>
+          )}
+        </div>
         <div className="mt-2 text-[12px] text-muted">
-          <span className="num">{fund.n}</span> stock positions · <span className="whitespace-nowrap">filed {date(fund.f)}</span>
+          <span className="num">{count(fund.n)}</span> stock {fund.n === 1 ? "position" : "positions"} · <span className="whitespace-nowrap">filed {date(fund.f)}</span>
           {change !== null && fund.pq && (
             <>
               {" "}
@@ -147,8 +156,8 @@ export function FundWatchCard({ slug, fund, fresh, latestQuarter, onRemove }: {
                 <div key={c} className="min-w-0">
                   <dt className="sr-only">{{ NEW: "New positions", ADD: "Added to", TRIM: "Trimmed", EXIT: "Exited" }[c]}</dt>
                   <dd>
-                    <div className={cx("num text-[20px] font-medium leading-none", data.moveCounts![c as ChangeType] ? "text-text" : "text-muted")}>
-                      {data.moveCounts![c as ChangeType]}
+                    <div className={cx("fig text-[20px] font-medium leading-none tracking-[-0.02em] sm:text-[22px]", data.moveCounts![c as ChangeType] ? "text-text" : "text-muted")}>
+                      {count(data.moveCounts![c as ChangeType])}
                     </div>
                     <ChangeChip c={c} className="mt-2" />
                   </dd>
