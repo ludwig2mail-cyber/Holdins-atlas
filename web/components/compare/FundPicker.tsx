@@ -96,7 +96,6 @@ export function FundPicker({ funds, value, slot, taken, onPick, onRemove, placeh
           onClick={() => (open ? close(false) : openMenu())}
           aria-haspopup="listbox"
           aria-expanded={open}
-          aria-label={current ? `${[current.name, current.manager].filter(Boolean).join(", ")}. Fund ${slot + 1}, change fund` : placeholder ?? "Pick a fund"}
           className={cx(
             "press flex h-14 w-full min-w-0 items-center gap-3 rounded-[14px] border bg-surface px-3 text-left",
             open ? "border-border-strong" : "border-border hover:border-border-strong",
@@ -108,8 +107,12 @@ export function FundPicker({ funds, value, slot, taken, onPick, onRemove, placeh
               <Swatch i={slot} />
               <FundAvatar initials={current.initials} size={32} />
               <span className="min-w-0 flex-1">
+                {/* the name comes from the visible text (voice control matches what is on screen); the hidden
+                    parts only add the separators and the slot */}
                 <span className="block truncate text-[14px] font-medium text-text">{current.name}</span>
+                {current.manager && <span className="sr-only">, </span>}
                 <span className="block truncate text-[12px] text-muted">{current.manager}</span>
+                <span className="sr-only">. Fund {slot + 1}, change fund</span>
               </span>
             </>
           ) : (

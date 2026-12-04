@@ -190,6 +190,27 @@ def diff(prev: dict[str, dict], cur: dict[str, dict], splits: dict[str, float]) 
     return out
 
 
+def swapped(shares: float, value: float, ref: float | None, mult: float = 1.0) -> bool:
+    """A filer typed the share count in the value column and the value in the share column (Oaktree's 2025Q3 Indivior
+    line: 257.8M "shares" worth $10.7M, $0.04 a share, while every other fund filed about $24). True when the row's
+    price is over 50x away from the other filers' median and swapping the two columns AS FILED (value in thousands
+    before 2023, so `mult` = 1000) puts it within 2x of it."""
+    if not ref or shares <= 0 or value <= 0:
+        return False
+    off = (value / shares) / ref
+    return (off < 1 / 50 or off > 50) and 0.5 <= (shares * mult * mult / value) / ref <= 2
+
+
+def reference_prices(con: sqlite3.Connection) -> dict[tuple[str, str], float]:
+    """Median filed price per (CUSIP, quarter) over every filer's SH line, where at least three lines set it."""
+    seen: dict[tuple[str, str], list[float]] = defaultdict(list)
+    for cusip, q, sh, v in con.execute("""
+            SELECT h.cusip, f.quarter, h.shares, h.value_usd FROM holdings h JOIN filings f USING (accession_no)
+            WHERE h.share_type = 'SH' AND h.put_call IS NULL AND h.shares > 0 AND h.value_usd > 0"""):
+        seen[(cusip, q)].append(v / sh)
+    return {k: sorted(v)[len(v) // 2] for k, v in seen.items() if len(v) >= 3}
+
+
 def build(con: sqlite3.Connection, funds: list[Fund]) -> None:
     secs = {r["cusip"]: dict(r) for r in con.execute("SELECT * FROM securities")}
     splits = Splits(con)
@@ -197,6 +218,8 @@ def build(con: sqlite3.Connection, funds: list[Fund]) -> None:
         con.execute(f"DELETE FROM {t}")
     books: dict[str, list[tuple]] = {}  # fund -> [(quarter, fund_quarters row without turnover, by_key(stock))]
     prices: dict[tuple, list[float]] = defaultdict(list)  # (sec_key, quarter) -> each holder's implied SH price
+    ref = reference_prices(con)
+    mult = {a: m or 1.0 for a, m in con.execute("SELECT accession_no, value_multiplier FROM filings")}
     for fund in funds:
         ports = effective_portfolios(con, fund.slug)
         books[fund.slug] = []
@@ -205,6 +228,12 @@ def build(con: sqlite3.Connection, funds: list[Fund]) -> None:
             # Combine rows that resolve to the same security (e.g. an old and a new CUSIP of one ticker).
             agg: dict[tuple, dict] = {}
             for r in p["rows"]:
+                m = mult.get(r.get("accession_no") or p["accessions"][0], 1.0)
+                if (r["share_type"] == "SH" and not r["put_call"]
+                        and swapped(r["shares"], r["value"], ref.get((r["cusip"], q)), m)):
+                    log.warning("swapped shares/value: %s %s %s (%.0f sh, $%.0f as filed)", fund.slug, q, r["cusip"],
+                                r["shares"], r["value"])
+                    r = {**r, "shares": r["value"] / m, "value": r["shares"] * m}
                 s = secs.get(r["cusip"], {})
                 ticker = s.get("ticker")
                 key = ticker or f"CUSIP:{r['cusip']}"

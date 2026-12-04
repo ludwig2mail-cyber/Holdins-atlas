@@ -65,6 +65,9 @@ The site is a static export (`web/out/`). Deploy it to Vercel with root director
 - **Options**: put and call rows are kept separate, labelled, and never counted in stock weights.
 - **Splits**: share counts are split-adjusted between quarters, using price-feed split events or, for securities without a feed,
   a split detected from the filings themselves. A split never shows up as a big ADD.
+- **Filer typos**: a row whose shares and value were typed in each other's columns is swapped back, but only when its
+  price is over 50x away from at least three other filers' median for that security and quarter, and the swap (in the
+  units it was filed in) lands within 2x of it. Each repair is logged; today it is one row (Oaktree, Indivior, Q3 2025).
 - **Tickers**: each CUSIP is mapped with OpenFIGI, and only a US listing is accepted as its ticker. Companies OpenFIGI has
   no US listing for (many non-US-domiciled firms, and delisted ones) fall back to an exact, unambiguous name match against
   SEC's ticker list, then to the US ticker carried by OpenFIGI's composite or Mexican listings. Bonds, warrants and

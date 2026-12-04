@@ -589,3 +589,21 @@ def test_net_remembers_404(tmp_path, monkeypatch):
         with pytest.raises(net.FetchError):
             c.get("https://example.test/x", ttl=3600)
     assert len(calls) == 1
+
+
+def test_build_repairs_swapped_shares_and_value():
+    from atlas.build import swapped
+    # Oaktree 2025Q3 Indivior: 257,785,398 "shares" worth $10,692,053; the other filers say about $24.10 a share
+    assert swapped(257_785_398, 10_692_053, 24.1)
+    assert not swapped(11_009_125, 162_274_503, 24.1)   # a normal row, even 40% off the median
+    assert not swapped(1_000, 1_000_000, 24.1)          # $1,000 a share is far off, but a swap ($0.001) is no better
+    assert not swapped(257_785_398, 10_692_053, None)    # no reference: leave the filing alone
+    # Citadel 2021Q1 Viridian: 485,995 sh, $44K (filed as 44 thousand); others ~$16.70. Swapped in filed units it
+    # would be 44 sh worth $486M, not a typo of that kind: leave it
+    assert not swapped(485_995, 44_000, 16.7, mult=1000)
+
+
+def test_ui_names_expand_feed_abbreviations():
+    from atlas.export import short_name
+    assert short_name("Zayo Group Hldgs") == "Zayo Group Holdings"
+    assert short_name("Pershing Square Tontine Hldg") == "Pershing Square Tontine Holding"

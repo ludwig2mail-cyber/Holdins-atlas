@@ -95,11 +95,21 @@ _LEGAL = re.compile(r"(,?\s+(Inc|Corp|Corporation|Co|Ltd|Limited|Plc|S\.?A|N\.?\
                     r"Company|\(The\))\.?)+$", re.I)
 
 
+# Listed names whose only source is an abbreviated feed title ('St Sr Utl Sl SE SPDR Etf-Usd'). Checked by hand.
+NAME_BY_TICKER = {
+    "XLU": "Utilities Select Sector SPDR Fund", "HYG": "iShares iBoxx $ High Yield Corporate Bond ETF",
+    "LQD": "iShares iBoxx $ Investment Grade Corporate Bond ETF", "VTI": "Vanguard Total Stock Market ETF",
+    "VUG": "Vanguard Growth ETF", "LHX": "L3Harris Technologies", "NSRGY": "Nestlé ADR",
+    "OXY.WS": "Occidental Petroleum Warrants", "AAWW": "Atlas Air Worldwide Holdings",
+}
+
+
 def short_name(name: str) -> str:
     """'Amazon Com Inc' -> 'Amazon.com', 'Walt Disney Co' -> 'Walt Disney', 'Tesla, Inc.' -> 'Tesla'."""
     out = _LEGAL.sub("", name).rstrip(" ,")
     out = re.sub(r"\s*&$", "", out).rstrip(" ,")  # 'Eli Lilly & Co' -> 'Eli Lilly', not 'Eli Lilly &'
     out = re.sub(r"(\w) Com$", r"\1.com", out)
+    out = re.sub(r"\bHldgs?\b", lambda m: "Holdings" if m.group(0).endswith("s") else "Holding", out)
     return out if len(out) >= 2 else name
 
 
@@ -235,7 +245,7 @@ def export(con: sqlite3.Connection, funds: list[Fund]) -> None:
             s = secs.get(key[6:], {})
             return None, pretty(s.get("name") or issuer), s.get("sector")
         s = by_ticker.get(key, {})
-        return key, short_name(pretty(s.get("name") or issuer)), s.get("sector")
+        return key, NAME_BY_TICKER.get(key) or short_name(pretty(s.get("name") or issuer)), s.get("sector")
 
     fq_rows = [dict(r) for r in con.execute("SELECT * FROM fund_quarters ORDER BY quarter")]
     all_quarters = sorted({r["quarter"] for r in fq_rows})
