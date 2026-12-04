@@ -189,6 +189,9 @@ export default function CommandPalette() {
                     e.preventDefault();
                     setSel((s) => Math.max(0, s - 1));
                   } else if (e.key === "Enter" && results[sel]) {
+                    // closing moves focus back to the opener (often the Search button); without this, Enter's
+                    // default action then lands on that button and reopens the palette on the new page
+                    e.preventDefault();
                     go(results[sel]);
                   } else if (e.key === "Tab") {
                     e.preventDefault(); // the input is the only stop inside the dialog
