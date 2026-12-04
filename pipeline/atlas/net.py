@@ -108,7 +108,7 @@ _sec: CachedClient | None = None
 def sec() -> CachedClient:
     global _sec
     if _sec is None:
-        ua = os.environ.get("SEC_USER_AGENT", "").strip()
+        ua = os.environ.get("SEC_USER_AGENT", "").strip().strip("\"'")
         if "@" not in ua:
             raise SystemExit(
                 "Set SEC_USER_AGENT to your name and email, e.g. "

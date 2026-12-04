@@ -8,6 +8,13 @@ import yaml
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parents[2]
+
+# Values from the repo's .env (KEY=value lines); a variable already set in the environment wins.
+if (ROOT / ".env").exists():
+    for line in (ROOT / ".env").read_text().splitlines():
+        k, sep, v = line.partition("=")
+        if sep and not k.strip().startswith("#") and v.strip():
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 DATA_DIR = Path(os.environ.get("ATLAS_DATA_DIR", ROOT / "data"))
 CACHE_DIR = DATA_DIR / "cache"
 DB_PATH = Path(os.environ.get("ATLAS_DB", DATA_DIR / "atlas.db"))

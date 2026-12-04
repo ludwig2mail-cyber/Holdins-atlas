@@ -1,5 +1,8 @@
 # Holdings Atlas
 
+**Start it:** `make dev`, then open http://localhost:3000 (the next free port if 3000 is busy; the command prints the link).
+It installs the web dependencies and builds the data on first use if they are missing.
+
 What the world's top hedge funds and investors own, what they bought and sold each quarter, and where many of them agree.
 Every figure comes from SEC Form 13F filings on EDGAR. Tickers come from OpenFIGI (with SEC's own ticker list as a fallback),
 sectors from SEC SIC codes, and prices from Yahoo Finance.
@@ -17,15 +20,17 @@ web/                  Next.js (App Router) static site: Tailwind, ECharts, Motio
 Requirements: Python 3.11+, Node 20+.
 
 ```bash
-export SEC_USER_AGENT="Your Name you@example.com"   # required by SEC fair-access rules
+cp .env.example .env   # then set SEC_USER_AGENT="Your Name you@example.com" (required by SEC fair-access rules)
 make install
-make update        # download → parse → map → sectors → prices → compute → export JSON → test → build site
-make dev           # http://localhost:3000
+make update            # download → parse → map → sectors → prices → compute → export JSON → test → build site
+make dev               # http://localhost:3000
 ```
+
+`make` and the pipeline read `.env`; variables already set in your shell take precedence.
 
 `make update` is incremental. Every HTTP response is cached in `data/cache/` and already-stored filings are skipped,
 so later runs download only new filings. A first run takes about 10 minutes for SEC filings plus about 50 minutes of
-CUSIP mapping. To make the mapping about 100× faster, set a free OpenFIGI key: `export OPENFIGI_API_KEY=...`
+CUSIP mapping. To make the mapping about 100× faster, set a free OpenFIGI key as `OPENFIGI_API_KEY` in `.env`
 (get one at openfigi.com/api).
 
 Individual steps: `make ingest map sectors prices build score export`. Tests: `make test`.

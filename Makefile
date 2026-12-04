@@ -1,9 +1,12 @@
-# Holdings Atlas — one command refreshes everything:
-#   make update   (download → parse → map → sectors → prices → compute → export JSON → build site)
+# Holdings Atlas
+#   make dev      start the site on http://localhost:3000 (or the next free port), installing what's missing first
+#   make update   refresh everything (download → parse → map → sectors → prices → compute → export JSON → build site)
 #
-# Requires SEC_USER_AGENT="Your Name you@example.com" (SEC fair-access rule).
-# Optional: OPENFIGI_API_KEY for faster CUSIP → ticker mapping.
+# Settings come from .env (copy .env.example): SEC_USER_AGENT="Your Name you@example.com" is required by the SEC.
+-include .env
+export
 
+SHELL := /bin/bash
 PY ?= python3
 PIPE = cd pipeline && $(PY) -m atlas
 
@@ -31,7 +34,10 @@ site:
 	cd web && npm run build
 
 dev:
-	cd web && npm run dev
+	@test -d web/node_modules || (cd web && npm ci)
+	@test -f web/public/data/meta.json || $(MAKE) data
+	@port=3000; while (echo > /dev/tcp/127.0.0.1/$$port) 2>/dev/null; do port=$$((port+1)); done; \
+	  echo "Holdings Atlas: http://localhost:$$port"; cd web && npx next dev -p $$port
 
 clean-cache:
 	rm -rf data/cache
