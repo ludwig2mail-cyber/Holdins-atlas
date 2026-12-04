@@ -126,8 +126,11 @@ body {
 .press {
   transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
-.press:active {
-  transform: scale(0.97);
+/* not when disabled (aria-disabled too: those still take presses), and not with reduced motion */
+@media (prefers-reduced-motion: no-preference) {
+  .press:active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
 }
 
 /* Cards lift on hover, pointer devices only. */
@@ -183,7 +186,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .page-enter { animation-name: fade-in; }
   .lift:hover { transform: none; }
-  .press:active { transform: none; }
   .pulse-dot::after { animation: none; display: none; }
   .skeleton { animation: none; }
 }

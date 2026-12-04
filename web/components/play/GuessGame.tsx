@@ -151,7 +151,7 @@ export default function GuessGame({ funds, filed, held }: {
       } else if (!calm) {
         const i = current.options.findIndex((f) => f.slug === slug);
         const btn = optionRefs.current[i];
-        if (btn) animate(btn, { x: [0, -4, 4, -4, 3, 0] }, { duration: 0.2, ease: "easeOut" });
+        if (btn) animate(btn, { x: [0, -4, 4, -4, 3, 0] }, { duration: 0.2, ease: [0.23, 1, 0.32, 1] });
       }
     },
     [current, choice, stats, reduced, session],

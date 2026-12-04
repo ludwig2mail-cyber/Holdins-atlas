@@ -58,11 +58,17 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   <dt>Data updated</dt>
                   <dd className="tabular-nums text-text">{date(meta.generatedAt)}</dd>
                 </dl>
-                <nav aria-label="Footer" className="-mx-2 flex flex-wrap">
+                <nav aria-label="Footer" className="-mx-2 flex flex-wrap sm:max-w-[480px] sm:justify-end">
                   {[
-                    ["/about/", "About the data"],
-                    ["/watchlist/", "Watchlist"],
+                    ["/consensus/", "Consensus"],
+                    ["/moves/", "Moves"],
+                    ["/funds/", "Funds"],
+                    ["/scorecard/", "Scorecard"],
+                    ["/compare/", "Compare"],
+                    ["/battle/", "Battles"],
                     ["/play/", "Guess the fund"],
+                    ["/watchlist/", "Watchlist"],
+                    ["/about/", "About the data"],
                   ].map(([href, label]) => (
                     <Link key={href} href={href} className="inline-flex h-10 items-center rounded-md px-2 hover:text-text sm:h-8">{label}</Link>
                   ))}

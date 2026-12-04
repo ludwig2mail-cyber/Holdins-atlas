@@ -212,7 +212,7 @@ export default function CommandPalette() {
                 className="h-14 min-w-0 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted focus-visible:outline-none"
               />
               <kbd className="num hidden rounded-[6px] border border-border px-1.5 py-0.5 text-[11px] text-muted sm:block">esc</kbd>
-              <button type="button" onClick={() => setOpen(false)} className="h-10 shrink-0 rounded-full px-3 text-[14px] font-medium text-accent sm:hidden">
+              <button type="button" onClick={() => setOpen(false)} className="press h-10 shrink-0 rounded-full px-3 text-[14px] font-medium text-accent sm:hidden">
                 Cancel
               </button>
             </div>
@@ -257,7 +257,7 @@ export default function CommandPalette() {
               <span className="flex items-center gap-1.5"><Key>↵</Key> to open</span>
               {/* "?" types into the search box here, so this is a button rather than a key hint */}
               <button type="button" onClick={() => { setOpen(false); setHelp(true); }}
-                className="-my-1 -mr-2 ml-auto inline-flex h-8 items-center rounded-full px-2 text-muted hover:bg-surface-2 hover:text-text">
+                className="press -my-1 -mr-2 ml-auto inline-flex h-8 items-center rounded-full px-2 text-muted hover:bg-surface-2 hover:text-text">
                 All shortcuts
               </button>
             </div>
@@ -272,7 +272,7 @@ export default function CommandPalette() {
             <div className="mb-5 flex items-center justify-between">
               <h2 id="kbd-title" className="text-[15px] font-semibold text-text">Keyboard shortcuts</h2>
               <button type="button" onClick={() => setHelp(false)} aria-label="Close"
-                className="-my-2 -mr-3 flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text">
+                className="press -my-2 -mr-3 flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
               </button>
             </div>

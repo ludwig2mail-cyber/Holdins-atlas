@@ -53,7 +53,7 @@ export function ShareButton({ target, filename, label = "Share image", className
           setBusy(false);
         }
       }}
-      className={cx("press inline-flex h-8 items-center gap-2 rounded-full border border-border px-3 text-[12px] font-medium text-muted hover:border-border-strong hover:text-text disabled:opacity-60", className)}
+      className={cx("press inline-flex h-10 items-center gap-2 rounded-full border border-border px-3.5 text-[12px] font-medium text-muted hover:border-border-strong hover:text-text disabled:opacity-60 sm:h-8 sm:px-3", className)}
     >
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
         <path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" strokeLinecap="round" strokeLinejoin="round" />

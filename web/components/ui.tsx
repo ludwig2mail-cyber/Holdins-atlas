@@ -1,11 +1,10 @@
 "use client";
 // Small shared building blocks. Pages compose these; they never restyle them.
 import Link from "next/link";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { animate, useInView } from "motion/react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ChangeType, Style } from "@/lib/types";
 import { STYLE_LABEL, date, quarterLabel } from "@/lib/format";
-import { toggleWatch, useReducedMotion, useWatchlist } from "@/lib/state";
+import { toggleWatch, useWatchlist } from "@/lib/state";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
@@ -88,40 +87,6 @@ export function Skeleton({ className, style }: { className?: string; style?: Rea
   return <div aria-hidden className={cx("skeleton", className)} style={style} />;
 }
 
-/**
- * Shows the final value from the first (server) render, so an on-screen figure is painted at once.
- * Only a counter that is below/above the viewport at mount counts up, once, when it scrolls into view.
- */
-export function CountUp({ value, format, className }: { value: number; format: (v: number) => string; className?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, margin: "-40px" });
-  const reduced = useReducedMotion();
-  // armed: off-screen at mount, so it may count up later. Never armed for one already on screen.
-  const [armed, setArmed] = useState(false);
-  const [shown, setShown] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    // Layout is only known after mount; it is off-screen, so the swap to 0 is never seen.
-    if (r.bottom <= 0 || r.top >= window.innerHeight) setArmed(true);
-  }, []);
-  useEffect(() => {
-    if (!armed || !inView || reduced) return;
-    const ctl = animate(0, value, { duration: 1.1, ease: [0.23, 1, 0.32, 1], onUpdate: setShown, onComplete: () => setArmed(false) });
-    return () => ctl.stop();
-  }, [armed, inView, value, reduced]);
-  return (
-    // a display figure (the home counters, 28px+): sans with tabular digits, like every other headline number
-    <span ref={ref} className={cx("fig inline-grid", className)}>
-      {/* both layers share one grid cell: the invisible final value reserves the width, so nothing shifts while counting */}
-      <span className="invisible [grid-area:1/1]" aria-hidden>{format(value)}</span>
-      <span className="[grid-area:1/1]" aria-hidden>{format(armed && !reduced ? shown : value)}</span>
-      <span className="sr-only">{format(value)}</span>
-    </span>
-  );
-}
-
 // ---- plain-English glossary tooltips ----
 export const GLOSSARY: Record<string, string> = {
   "13F": "A quarterly SEC report that big US investment managers file, listing the US stocks and options they owned at quarter end.",
@@ -137,9 +102,11 @@ export const GLOSSARY: Record<string, string> = {
   "filing deadline": "Managers have 45 days after each quarter ends to file their 13F (the next business day when that falls on a weekend or holiday), so the data is always at least a few weeks old.",
 };
 
-export function Term({ term, children }: { term: keyof typeof GLOSSARY | string; children?: React.ReactNode }) {
+/** `text` overrides the shared GLOSSARY entry (the scorecard's own terms, see ScoreTerm). */
+export function Term({ term, text = GLOSSARY[term], children }: { term: string; text?: string; children?: React.ReactNode }) {
   const id = useId();
   const [open, setOpen] = useState(false);
+  const [instant, setInstant] = useState(false); // opened from the keyboard: appear without a fade
   const [shift, setShift] = useState(0);
   const tip = useRef<HTMLSpanElement>(null);
   // Keep the tooltip inside the viewport (phones): nudge it sideways after it opens.
@@ -149,17 +116,36 @@ export function Term({ term, children }: { term: keyof typeof GLOSSARY | string;
     const w = document.documentElement.clientWidth;
     setShift(r.left < 8 ? 8 - r.left : r.right > w - 8 ? w - 8 - r.right : 0);
   }, [open]);
-  const text = GLOSSARY[term];
   if (!text) return <>{children ?? term}</>;
   return (
-    <span className="relative inline-block" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+    // Hover is mouse-only: a tap also fires mouseenter, which opened the tip just before the tap's click toggled it shut.
+    <span
+      className="relative inline-block"
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "mouse") return;
+        setInstant(false);
+        setOpen(true);
+      }}
+      onPointerLeave={(e) => e.pointerType === "mouse" && setOpen(false)}
+    >
+      {/* the ::after pads the inline word to a ~40px tap target without moving the text */}
       <button
         type="button"
         aria-describedby={open ? id : undefined}
-        onFocus={() => setOpen(true)}
+        onFocus={(e) => {
+          if (!e.currentTarget.matches(":focus-visible")) return; // taps and clicks open it through onClick
+          setInstant(true);
+          setOpen(true);
+        }}
         onBlur={() => setOpen(false)}
-        onClick={() => setOpen((o) => !o)}
-        className="cursor-help underline decoration-dotted decoration-faint underline-offset-[3px] [text-transform:inherit]"
+        onClick={(e) => {
+          e.stopPropagation(); // inside clickable rows: explain, do not select
+          setInstant(e.detail === 0);
+          // a mouse already opened it on hover: its click keeps it open instead of toggling it shut
+          const mouse = (e.nativeEvent as PointerEvent).pointerType === "mouse";
+          setOpen((o) => mouse || !o);
+        }}
+        className="relative cursor-help underline decoration-dotted after:absolute after:-inset-x-1 after:-inset-y-[11px] after:content-[''] decoration-faint underline-offset-[3px] [text-transform:inherit]"
       >
         {children ?? term}
       </button>
@@ -170,7 +156,10 @@ export function Term({ term, children }: { term: keyof typeof GLOSSARY | string;
           role="tooltip"
           id={id}
           style={{ transform: `translateX(calc(-50% + ${shift}px))` }}
-          className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-64 max-w-[calc(100vw-16px)] origin-bottom rounded-[10px] border border-border-strong bg-surface-2 px-3 py-2 text-left text-[12px] font-normal normal-case leading-[1.45] tracking-normal text-text shadow-[var(--shadow-lift)] transition-opacity duration-150 ease-[var(--ease-out)] starting:opacity-0"
+          className={cx(
+            "pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-64 max-w-[calc(100vw-16px)] origin-bottom rounded-[10px] border border-border-strong bg-surface-2 px-3 py-2 text-left text-[12px] font-normal normal-case leading-[1.45] tracking-normal text-text shadow-[var(--shadow-lift)]",
+            !instant && "transition-opacity duration-150 ease-[var(--ease-out)] starting:opacity-0",
+          )}
         >
           {text}
         </span>

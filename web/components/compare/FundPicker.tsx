@@ -143,7 +143,7 @@ export function FundPicker({ funds, value, slot, taken, onPick, onRemove, placeh
             key="menu"
             initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: -4 }}
             animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: reduced ? 0.12 : 0.16, ease: [0.23, 1, 0.32, 1] } }}
-            exit={{ opacity: 0, transition: { duration: 0.1, ease: "easeOut" } }}
+            exit={{ opacity: 0, transition: { duration: 0.1, ease: [0.23, 1, 0.32, 1] } }}
             style={{ transformOrigin: "top left" }}
             className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 overflow-hidden rounded-[14px] border border-border-strong bg-surface-2 shadow-[var(--shadow-lift)]"
           >

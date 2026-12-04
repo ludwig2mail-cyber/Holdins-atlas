@@ -45,7 +45,7 @@ export function MoveCard({ m, fund, quarter, filed, busy, onShare, enter }: {
     >
       <div className="flex items-center gap-3">
         <FundAvatar initials={fund.initials} size={32} />
-        <Link href={`/fund/${m.f}/`} className="min-w-0 flex-1 truncate rounded text-[14px] font-medium text-text hover:underline hover:decoration-border-strong hover:underline-offset-4">
+        <Link href={`/fund/${m.f}/`} className="-my-2.5 min-w-0 flex-1 truncate rounded py-2.5 text-[14px] font-medium text-text hover:underline hover:decoration-border-strong hover:underline-offset-4">
           {fund.name}
         </Link>
         <ChangeChip c={m.c} />
