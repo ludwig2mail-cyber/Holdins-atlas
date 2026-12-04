@@ -186,3 +186,8 @@ body {
 /* Hide scrollbars on horizontal chip rows while keeping them scrollable */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* /compare/?f=…: until the URL's picks render, show a skeleton instead of the shipped default pair (see COMPARE_URL_SCRIPT) */
+.cmp-url-skel { display: none; }
+html[data-cmp-url] .cmp-url-skel { display: block; }
+html[data-cmp-url] .cmp-url-live { display: none; }

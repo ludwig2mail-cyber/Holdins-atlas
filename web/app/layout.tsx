@@ -7,6 +7,7 @@ import CommandPalette from "@/components/shell/CommandPalette";
 import TopBar from "@/components/shell/TopBar";
 import { date, quarterLabel } from "@/lib/format";
 import { getMeta } from "@/lib/server-data";
+import { COMPARE_URL_SCRIPT } from "@/components/compare/compute";
 import { QuarterProvider, THEME_SCRIPT } from "@/lib/state";
 import "./globals.css";
 
@@ -26,6 +27,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <head>
         <Script id="theme" strategy="beforeInteractive">{THEME_SCRIPT}</Script>
+        {/* a plain inline script (next/script's beforeInteractive runs only once the JS bootstraps): it must run before
+            the static HTML's first paint. The root layout is hydrated, never re-rendered, so React never creates it. */}
+        <script dangerouslySetInnerHTML={{ __html: COMPARE_URL_SCRIPT }} />
       </head>
       <body>
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2">

@@ -88,22 +88,34 @@ export function Skeleton({ className, style }: { className?: string; style?: Rea
   return <div aria-hidden className={cx("skeleton", className)} style={style} />;
 }
 
-/** Counts up once, the first time it scrolls into view. */
+/**
+ * Shows the final value from the first (server) render, so an on-screen figure is painted at once.
+ * Only a counter that is below/above the viewport at mount counts up, once, when it scrolls into view.
+ */
 export function CountUp({ value, format, className }: { value: number; format: (v: number) => string; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, margin: "-40px" });
   const reduced = useReducedMotion();
-  const [shown, setShown] = useState<number | null>(null);
+  // armed: off-screen at mount, so it may count up later. Never armed for one already on screen.
+  const [armed, setArmed] = useState(false);
+  const [shown, setShown] = useState(0);
   useEffect(() => {
-    if (!inView || reduced) return;
-    const ctl = animate(0, value, { duration: 1.1, ease: [0.23, 1, 0.32, 1], onUpdate: setShown });
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    // Layout is only known after mount; it is off-screen, so the swap to 0 is never seen.
+    if (r.bottom <= 0 || r.top >= window.innerHeight) setArmed(true);
+  }, []);
+  useEffect(() => {
+    if (!armed || !inView || reduced) return;
+    const ctl = animate(0, value, { duration: 1.1, ease: [0.23, 1, 0.32, 1], onUpdate: setShown, onComplete: () => setArmed(false) });
     return () => ctl.stop();
-  }, [inView, value, reduced]);
+  }, [armed, inView, value, reduced]);
   return (
     <span ref={ref} className={cx("num inline-grid", className)}>
       {/* both layers share one grid cell: the invisible final value reserves the width, so nothing shifts while counting */}
       <span className="invisible [grid-area:1/1]" aria-hidden>{format(value)}</span>
-      <span className="[grid-area:1/1]" aria-hidden>{format(reduced ? value : (shown ?? 0))}</span>
+      <span className="[grid-area:1/1]" aria-hidden>{format(armed && !reduced ? shown : value)}</span>
       <span className="sr-only">{format(value)}</span>
     </span>
   );

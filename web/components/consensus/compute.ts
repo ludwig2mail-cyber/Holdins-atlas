@@ -3,27 +3,10 @@
 import { useSyncExternalStore } from "react";
 import { money, pct, signedMoney } from "@/lib/format";
 import type { ConsensusRow, FundIndexEntry, Style } from "@/lib/types";
+import type { Filters } from "./limits";
 
-export interface Filters {
-  /** empty = every style */
-  styles: Style[];
-  minFunds: number;
-  /** "" = every sector */
-  sector: string;
-  newOnly: boolean;
-  excludeEtf: boolean;
-}
+export { CHART_MAX, CHART_MAX_PHONE, DEFAULT_FILTERS, MAX_FUNDS, MIN_FUNDS, TABLE_PAGE, TABLE_PAGE_PHONE, type Filters } from "./limits";
 
-export const DEFAULT_FILTERS: Filters = { styles: [], minFunds: 2, sector: "", newOnly: false, excludeEtf: true };
-export const MIN_FUNDS = 2;
-export const MAX_FUNDS = 10;
-/** The table renders this many rows at a time ("Show more" adds another page). */
-export const TABLE_PAGE = 50;
-/** Phones show each row as a card, so they page in smaller steps. */
-export const TABLE_PAGE_PHONE = 20;
-/** The bubble chart plots at most this many stocks (the broadest under the current filters); fewer on phones. */
-export const CHART_MAX = 150;
-export const CHART_MAX_PHONE = 60;
 /** Below this many whole buyer-count groups, the chart fills up to its cap from the next group by $ added. */
 const CHART_MIN = 20;
 

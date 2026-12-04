@@ -8,31 +8,41 @@ import { date, quarterLabel } from "@/lib/format";
 import { useQuarter, useReducedMotion } from "@/lib/state";
 import type { FundIndexEntry, QuarterFile, QuarterMove } from "@/lib/types";
 import { DataNote, EmptyState, Term, cx } from "../ui";
+import { DEFAULT_KIND, MAX, type MovesInitial } from "./initial";
 import { KINDS, fileSlug, moveId, type Kind } from "./kinds";
 import { MoveCard, MoveCardSkeleton, type FundLite } from "./MoveCard";
 import { MoveShareCard } from "./MoveShareCard";
 
 const PREVIEW = 12;
-const MAX = 40;
 // First-view entrance: the first nine cards, 30–40ms apart and slightly uneven, all started by 275ms.
 const ENTER = [0, 35, 75, 105, 140, 175, 205, 240, 275];
 const EASE = [0.23, 1, 0.32, 1] as const;
 
-export default function MovesBoard() {
+export default function MovesBoard({ initial }: {
+  /** the default view, rendered at build time; a slice, so it only stands in until the full files arrive */
+  initial?: MovesInitial;
+}) {
   const { quarter, meta } = useQuarter();
   const reduced = useReducedMotion();
-  const { data, loading, error } = useData<QuarterFile>(`quarter/${quarter}.json`);
+  const { data: full, loading, error } = useData<QuarterFile>(`quarter/${quarter}.json`);
   const { data: fundList } = useData<FundIndexEntry[]>("funds.json");
+  // until the quarter file loads, the build-time slice stands in for its own quarter
+  const seed = !full && initial?.q === quarter ? initial : undefined;
+  const data: { q: string; moves: Partial<QuarterFile["moves"]> } | undefined = full ?? seed;
 
   const funds = useMemo(() => new Map((fundList ?? []).map((f) => [f.slug, f])), [fundList]);
   const fundOf = (slug: string): FundLite => {
-    const f = funds.get(slug);
+    const f = funds.get(slug) ?? (fundList ? undefined : initial?.funds[slug]);
     return f ? { name: f.name, initials: f.initials } : { name: slug.replace(/-/g, " "), initials: slug.slice(0, 2).toUpperCase() };
   };
+  const filedOf = (slug: string, q: string): string | null =>
+    fundList ? (funds.get(slug)?.q[q]?.f ?? null) : q === initial?.q ? (initial.funds[slug]?.filed ?? null) : null;
 
   // which category; `instant` = switched from the keyboard, so nothing animates
-  const [view, setView] = useState<{ kind: Kind; instant: boolean }>({ kind: "new", instant: false });
+  const [view, setView] = useState<{ kind: Kind; instant: boolean }>({ kind: DEFAULT_KIND, instant: false });
   const kind = view.kind;
+  // the slice carries one category only; the others wait for the full file
+  const ready = data?.moves[kind] !== undefined;
   const shownQ = data?.q ?? quarter;
   const viewKey = `${shownQ}-${kind}`;
 
@@ -42,8 +52,10 @@ export default function MovesBoard() {
 
   // The staggered entrance runs once, for the first grid the reader sees.
   const [introKey, setIntroKey] = useState<string | null | undefined>(undefined);
-  if (data && introKey === undefined) setIntroKey(viewKey);
-  else if (introKey && data && introKey !== viewKey) setIntroKey(null);
+  if (ready && introKey === undefined) setIntroKey(viewKey);
+  else if (introKey && ready && introKey !== viewKey) setIntroKey(null);
+  // the build-time grid gave way to a skeleton (a saved quarter restored after hydration): its cards get the entrance
+  else if (introKey && !ready && seed === undefined && introKey === `${initial?.q}-${DEFAULT_KIND}`) setIntroKey(undefined);
   const intro = !reduced && introKey === viewKey;
 
   const pick = (k: Kind, instant: boolean) => {
@@ -80,13 +92,14 @@ export default function MovesBoard() {
   const info = meta.quarterInfo[quarter];
   // most recent original filing among tracked funds for this quarter (funds.json `f`)
   const lastFiled = useMemo(() => {
+    if (!fundList) return quarter === initial?.q ? initial.lastFiled : null;
     let max = "";
     for (const f of fundList ?? []) {
       const d = f.q[quarter]?.f;
       if (d && d > max) max = d;
     }
     return max || null;
-  }, [fundList, quarter]);
+  }, [fundList, quarter, initial]);
   const list = (data?.moves[kind] ?? []).slice(0, MAX);
   const shown = expanded ? list : list.slice(0, PREVIEW);
   const firstQuarter = data && meta.quarters[0] === data.q;
@@ -109,7 +122,7 @@ export default function MovesBoard() {
         />
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <Segmented value={kind} onPick={pick} instant={view.instant || reduced} />
-          {data && list.length > 0 && (
+          {ready && list.length > 0 && (
             <p className="text-[13px] text-muted">
               Top <span className="num">{list.length}</span> by dollar size, across all tracked funds
             </p>
@@ -117,10 +130,10 @@ export default function MovesBoard() {
         </div>
       </div>
 
-      <section id="moves-panel" role="tabpanel" aria-labelledby={`moves-tab-${kind}`} aria-busy={loading}>
-        {!data && error ? (
+      <section id="moves-panel" role="tabpanel" aria-labelledby={`moves-tab-${kind}`} aria-busy={loading && !(seed && ready)}>
+        {!ready && error ? (
           <EmptyState title="Couldn't load this quarter">Check your connection and reload the page, or pick another quarter.</EmptyState>
-        ) : !data ? (
+        ) : !data || !ready ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }, (_, i) => <MoveCardSkeleton key={i} />)}
           </div>
@@ -149,7 +162,7 @@ export default function MovesBoard() {
                           m={m}
                           fund={fundOf(m.f)}
                           quarter={data.q}
-                          filed={funds.get(m.f)?.q[data.q]?.f ?? null}
+                          filed={filedOf(m.f, data.q)}
                           busy={!!sharing && moveId(sharing) === moveId(m)}
                           onShare={(x) => !sharing && setSharing(x)}
                           enter={intro && i < ENTER.length ? ENTER[i] : undefined}
@@ -163,7 +176,7 @@ export default function MovesBoard() {
           </div>
         )}
 
-        {data && list.length > PREVIEW && (
+        {ready && list.length > PREVIEW && (
           <div className="mt-8 flex justify-center">
             <button
               type="button"
@@ -196,7 +209,7 @@ export default function MovesBoard() {
           m={sharing}
           fund={fundOf(sharing.f)}
           quarter={data.q}
-          filed={funds.get(sharing.f)?.q[data.q]?.f ?? null}
+          filed={filedOf(sharing.f, data.q)}
         />
       )}
 

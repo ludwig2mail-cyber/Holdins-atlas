@@ -1,8 +1,10 @@
 "use client";
 // Compare 2–3 funds for the global quarter. Picks live in the URL (?f=a,b,c) so a comparison can be shared.
 // While a new fund or quarter loads, the previous comparison stays on screen (dimmed) instead of blanking.
+// The default pair at the latest quarter comes with the page (`initial`), so the static HTML shows it; the URL's
+// picks are read after hydration and replace it.
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useData } from "@/lib/data";
 import { count, date, pct, quarterLabel } from "@/lib/format";
 import { useQuarter } from "@/lib/state";
@@ -12,19 +14,34 @@ import { FundPicker } from "./FundPicker";
 import { OverlapSummary, type Side } from "./OverlapSummary";
 import { SERIES_VARS, SeriesStyle, Swatch } from "./palette";
 import { SharedHoldings } from "./SharedHoldings";
-import { type Comparison, type PickerFund, MAX_FUNDS, biggestGap, compare, parsePick, resolveQuarter, sectorOrder } from "./compute";
+import { type CompareHolding, type Comparison, type FundSlice, type PickerFund, MAX_FUNDS, biggestGap, compare, parsePick, resolveQuarter, sectorOrder } from "./compute";
 
 const SLOTS = [0, 1, 2] as const;
 
-export default function CompareView({ funds }: { funds: PickerFund[] }) {
+/**
+ * Reports ?f= to the view. Kept in its own Suspense boundary: in a static export useSearchParams renders on the
+ * client only, and this way only this empty component waits for it, not the comparison.
+ */
+function UrlPick({ onChange }: { onChange: (raw: string | null) => void }) {
+  const raw = useSearchParams().get("f");
+  useEffect(() => onChange(raw), [raw, onChange]);
+  return null;
+}
+
+export default function CompareView({ funds, initial }: { funds: PickerFund[]; initial?: FundSlice[] }) {
   const { quarter, meta } = useQuarter();
-  const params = useSearchParams();
   const known = useMemo(() => new Set(funds.map((f) => f.slug)), [funds]);
   const bySlug = useMemo(() => new Map(funds.map((f) => [f.slug, f])), [funds]);
 
-  // URL -> picks (re-parsed only when the query itself changes, e.g. back/forward or a shared link)
-  const raw = params.get("f");
-  const [pick, setPickState] = useState(() => parsePick(raw, known));
+  // URL -> picks (re-parsed only when the query itself changes, e.g. back/forward or a shared link).
+  // The first render (server and hydration) has no query yet, so it shows the default pair.
+  const [raw, setRaw] = useState<string | null>(null);
+  const [urlRead, setUrlRead] = useState(false);
+  const onUrl = useCallback((r: string | null) => {
+    setRaw(r);
+    setUrlRead(true);
+  }, []);
+  const [pick, setPickState] = useState(() => parsePick(null, known));
   const [seen, setSeen] = useState(raw);
   if (raw !== seen) {
     setSeen(raw);
@@ -34,20 +51,27 @@ export default function CompareView({ funds }: { funds: PickerFund[] }) {
   function setPick(next: string[]) {
     setPickState(next);
     const q = next.join(",");
+    setRaw(q);
     setSeen(q);
     window.history.replaceState(window.history.state, "", `${window.location.pathname}?f=${q}`);
   }
 
   const slugs = SLOTS.map((i) => pick[i] ?? null);
   const res = slugs.map((s) => (s ? resolveQuarter(bySlug.get(s)!.filed, quarter, bySlug.get(s)!.name) : null));
-  const d0 = useData<FundQuarterDetail>(slugs[0] && res[0] ? `fund/${slugs[0]}/${res[0].q}.json` : null);
-  const d1 = useData<FundQuarterDetail>(slugs[1] && res[1] ? `fund/${slugs[1]}/${res[1].q}.json` : null);
-  const d2 = useData<FundQuarterDetail>(slugs[2] && res[2] ? `fund/${slugs[2]}/${res[2].q}.json` : null);
-  const f0 = useData<Fund>(slugs[0] ? `fund/${slugs[0]}.json` : null);
-  const f1 = useData<Fund>(slugs[1] ? `fund/${slugs[1]}.json` : null);
-  const f2 = useData<Fund>(slugs[2] ? `fund/${slugs[2]}.json` : null);
-  const details = [d0, d1, d2];
-  const fundFiles = [f0, f1, f2];
+  // a fund/quarter the page shipped needs no fetch: the slice holds everything this view reads from both files
+  const slices = SLOTS.map((i) => (slugs[i] && res[i] ? initial?.find((x) => x.slug === slugs[i] && x.q === res[i]!.q) : undefined));
+  const [s0, s1, s2] = slices;
+  const detailPath = (i: number) => (slugs[i] && res[i] && !slices[i] ? `fund/${slugs[i]}/${res[i]!.q}.json` : null);
+  const fundPath = (i: number) => (slugs[i] && !slices[i] ? `fund/${slugs[i]}.json` : null);
+  const d0 = useData<FundQuarterDetail>(detailPath(0));
+  const d1 = useData<FundQuarterDetail>(detailPath(1));
+  const d2 = useData<FundQuarterDetail>(detailPath(2));
+  const f0 = useData<Fund>(fundPath(0));
+  const f1 = useData<Fund>(fundPath(1));
+  const f2 = useData<Fund>(fundPath(2));
+  const shipped = (s: FundSlice) => ({ data: s, loading: false, error: null });
+  const details = [d0, d1, d2].map((d, i) => (slices[i] ? shipped(slices[i]!) : d));
+  const fundFiles = [f0, f1, f2].map((f, i) => (slices[i] ? shipped(slices[i]!) : f));
   const n = pick.length;
 
   // ---- core comparison (holdings) ----
@@ -57,7 +81,7 @@ export default function CompareView({ funds }: { funds: PickerFund[] }) {
   const coreKey = coreReady ? pick.map((s, i) => `${s}@${res[i]!.q}`).join("|") : null;
   const core = useMemo(() => {
     if (!coreKey) return null;
-    const ds = SLOTS.slice(0, n).map((i) => details[i].data!);
+    const ds: { holdings: CompareHolding[]; holdingsTotal: number; optionsTotal: number }[] = SLOTS.slice(0, n).map((i) => details[i].data!);
     const sides: Side[] = pick.map((s, i) => {
       const f = bySlug.get(s)!;
       return { slug: s, name: f.name, initials: f.initials, n: ds[i].holdingsTotal, listed: ds[i].holdings.length };
@@ -66,9 +90,9 @@ export default function CompareView({ funds }: { funds: PickerFund[] }) {
     const listedWeight = ds.map((d) => d.holdings.reduce((t, h) => t + h.w, 0));
     const options = ds.map((d) => d.optionsTotal);
     return { key: coreKey, sides, cmp, listedWeight, options, qs: pick.map((_, i) => res[i]!.q) };
-    // details' data objects are stable per path; coreKey captures picks + quarters
+    // details' data objects are stable per path (and slices per page); coreKey captures picks + quarters
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coreKey, d0.data, d1.data, d2.data]);
+  }, [coreKey, d0.data, d1.data, d2.data, s0, s1, s2]);
   const [lastCore, setLastCore] = useState(core);
   if (core && core !== lastCore) setLastCore(core);
   const view = core ?? lastCore;
@@ -80,14 +104,28 @@ export default function CompareView({ funds }: { funds: PickerFund[] }) {
   const sectorKey = fundsReady ? pick.map((s, i) => `${s}@${res[i]!.q}`).join("|") : null;
   const sectorView = useMemo(() => {
     if (!sectorKey) return null;
-    const maps = pick.map((_, i) => fundFiles[i].data!.sectors[res[i]!.q] ?? {});
-    const filed = pick.map((_, i) => fundFiles[i].data!.quarters.find((x) => x.q === res[i]!.q)?.filedAt ?? null);
+    const maps = pick.map((_, i) => {
+      const s = slices[i];
+      return s ? s.sectors : (fundFiles[i].data as Fund).sectors[res[i]!.q] ?? {};
+    });
+    const filed = pick.map((_, i) => {
+      const s = slices[i];
+      return s ? s.filedAt : (fundFiles[i].data as Fund).quarters.find((x) => x.q === res[i]!.q)?.filedAt ?? null;
+    });
     return { key: sectorKey, maps, filed, labels: pick.map((s) => bySlug.get(s)!.name), initials: pick.map((s) => bySlug.get(s)!.initials) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sectorKey, f0.data, f1.data, f2.data]);
+  }, [sectorKey, f0.data, f1.data, f2.data, s0, s1, s2]);
   const [lastSectors, setLastSectors] = useState(sectorView);
   if (sectorView && sectorView !== lastSectors) setLastSectors(sectorView);
   const sectors = sectorView ?? lastSectors;
+
+  // a shared ?f= link hides this view (html[data-cmp-url]) until the URL's picks are fully on screen (holdings and
+  // sectors, so no stale default-pair section shows) or failed to load
+  const urlSettled = urlRead && ((core != null && sectorView != null) || coreError || sectorError);
+  useEffect(() => {
+    if (urlSettled) delete document.documentElement.dataset.cmpUrl;
+  }, [urlSettled]);
+  useEffect(() => () => void delete document.documentElement.dataset.cmpUrl, []);
 
   const notes = res.filter((r) => r && r.note).map((r) => r!.note!);
   const spx = meta.sp500Sectors;
@@ -95,6 +133,9 @@ export default function CompareView({ funds }: { funds: PickerFund[] }) {
   return (
     <div>
       <SeriesStyle />
+      <Suspense fallback={null}>
+        <UrlPick onChange={onUrl} />
+      </Suspense>
 
       {/* pickers */}
       <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center">
@@ -379,18 +420,4 @@ function quarterLabelSafe(key: string | undefined): string {
   if (!key) return "—";
   const qs = Array.from(new Set(key.split("|").map((p) => p.split("@")[1])));
   return qs.map(quarterLabel).join(" / ");
-}
-
-export function CompareSkeleton() {
-  return (
-    <div aria-hidden>
-      <div className="mb-6 flex flex-col gap-3 md:flex-row">
-        <Skeleton className="h-14 flex-1 md:max-w-[320px]" />
-        <Skeleton className="h-14 flex-1 md:max-w-[320px]" />
-        <Skeleton className="h-14 flex-1 md:max-w-[320px]" />
-      </div>
-      <Skeleton className="mb-12 h-4 w-80 max-w-full" />
-      <Skeleton className="h-[360px]" />
-    </div>
-  );
 }

@@ -4,7 +4,7 @@
 // A quarter can hold thousands of rows, so only the first TABLE_PAGE render; "Show more" adds a page at a time.
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChangeChip, FundAvatar, Label, StyleTag, TickerLink, cx } from "../ui";
+import { ChangeChip, FundAvatar, Label, Skeleton, StyleTag, TickerLink, cx } from "../ui";
 import { TABLE_PAGE, TABLE_PAGE_PHONE, int, signedUsd, usd, usePhone, weightPct, type Derived, type FundInfo } from "./compute";
 
 type SortKey = "rank" | "stock" | "buyers" | "added" | "holders" | "sellers";
@@ -31,8 +31,11 @@ function sortVal(r: Derived, k: SortKey): number | string {
 
 export type Origin = { x: number; y: number } | undefined;
 
-export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
+export function ConsensusTable({ rows, total, funds, open, onToggle, reveal = null }: {
   rows: Derived[];
+  /** set while `rows` are only the first of this many (the build-time slice): counts use it, and an opened row
+   *  waits for the full board, since the slice carries no buyer or seller lists */
+  total?: number;
   funds: Map<string, FundInfo>;
   /** keys of expanded rows; the boolean records whether the opening should animate (false for keyboard) */
   open: Map<string, boolean>;
@@ -45,10 +48,11 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
   const page = usePhone() ? TABLE_PAGE_PHONE : TABLE_PAGE;
   // pages shown so far; new rows (quarter or filter change) start again from the first page
   const [pages, setPages] = useState(1);
-  const [seen, setSeen] = useState(rows);
-  if (seen !== rows) {
-    setSeen(rows);
-    setPages(1);
+  const [seen, setSeen] = useState({ rows, slice: total !== undefined });
+  if (seen.rows !== rows) {
+    // the full board replacing the build-time slice continues the same list, so the pages shown stay
+    if (!seen.slice) setPages(1);
+    setSeen({ rows, slice: total !== undefined });
   }
   const limit = pages * page;
   // key of the first row added by a keyboard "Show more": focus moves there so the reader keeps their place
@@ -67,7 +71,8 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
   const lim = Math.max(limit, need);
   const shown = sorted.slice(0, lim);
   const maxDots = useMemo(() => rows.reduce((m, r) => Math.max(m, r.buyers), 1), [rows]);
-  const left = sorted.length - shown.length;
+  const all = total ?? sorted.length;
+  const left = all - shown.length;
 
   useEffect(() => {
     const k = focusKey.current;
@@ -158,7 +163,7 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
               </div>
               {isOpen && (
                 <div id={`cons-m-${r.k}`} className={cx("border-t border-border px-4 py-4", open.get(r.k) && "cons-open")}>
-                  <Detail r={r} funds={funds} />
+                  <Detail r={r} funds={funds} pending={total !== undefined} />
                 </div>
               )}
             </li>
@@ -240,7 +245,7 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
                   <tr id={`cons-d-${r.k}`} className="bg-surface-2">
                     <td colSpan={7} className="px-5 pb-5 pt-1">
                       <div className={cx("pl-[44px]", open.get(r.k) && "cons-open")}>
-                        <Detail r={r} funds={funds} />
+                        <Detail r={r} funds={funds} pending={total !== undefined} />
                       </div>
                     </td>
                   </tr>
@@ -253,7 +258,7 @@ export function ConsensusTable({ rows, funds, open, onToggle, reveal = null }: {
 
       <div className="mt-4 flex flex-col items-center gap-3">
         <p className="text-[12px] text-muted" aria-live="polite">
-          Showing <span className="num text-text">{int(shown.length)}</span> of <span className="num text-text">{int(sorted.length)}</span> stock{sorted.length === 1 ? "" : "s"}
+          Showing <span className="num text-text">{int(shown.length)}</span> of <span className="num text-text">{int(all)}</span> stock{all === 1 ? "" : "s"}
         </p>
         {left > 0 && (
           <button type="button" onClick={showMore}
@@ -294,7 +299,10 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
-function Detail({ r, funds }: { r: Derived; funds: Map<string, FundInfo> }) {
+function Detail({ r, funds, pending }: { r: Derived; funds: Map<string, FundInfo>; pending: boolean }) {
+  if (pending) {
+    return <div className="space-y-3 py-2">{Array.from({ length: Math.min(r.buyers, 6) }, (_, i) => <Skeleton key={i} className="h-6" />)}</div>;
+  }
   return (
     <div>
       <div className="hidden grid-cols-[minmax(0,1fr)_88px_96px_80px] gap-3 pb-2 sm:grid">

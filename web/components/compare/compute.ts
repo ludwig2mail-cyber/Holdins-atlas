@@ -17,6 +17,23 @@ export interface PickerFund {
   filed: string[];
 }
 
+/** The holding fields the comparison reads. */
+export type CompareHolding = Pick<Holding, "k" | "t" | "s" | "n" | "w" | "v">;
+
+/**
+ * One fund's quarter as the comparison reads it: every listed holding (slim) from fund/<slug>/<q>.json plus that
+ * quarter's sectors and filing date from fund/<slug>.json. The page builds these for the default pair at build time.
+ */
+export interface FundSlice {
+  slug: string;
+  q: string;
+  holdings: CompareHolding[];
+  holdingsTotal: number;
+  optionsTotal: number;
+  sectors: Record<string, number>;
+  filedAt: string | null;
+}
+
 /** Parse `?f=a,b,c` into 2–3 known, distinct slugs (falls back to the defaults). */
 export function parsePick(raw: string | null, known: Set<string>): string[] {
   const out: string[] = [];
@@ -85,7 +102,7 @@ export interface Comparison {
   all: number;
 }
 
-export function compare(holdings: Holding[][]): Comparison {
+export function compare(holdings: CompareHolding[][]): Comparison {
   const map = new Map<string, Row>();
   const nf = holdings.length;
   holdings.forEach((hs, i) => {
@@ -223,3 +240,8 @@ export function secLabel(x: { t: string | null; n: string }, max = 24): string {
   if (x.t) return x.t;
   return x.n.length > max ? `${x.n.slice(0, max - 1).trimEnd()}…` : x.n;
 }
+
+// /compare/ ships the default pair in its HTML; a shared ?f= link marks <html> before first paint so the page shows a
+// skeleton instead of the wrong comparison until the URL's picks are on screen (CompareView clears the mark).
+// Runs inline in the layout head, before first paint.
+export const COMPARE_URL_SCRIPT = `if(/\\/compare\\/?$/.test(location.pathname)&&/[?&]f=/.test(location.search))document.documentElement.dataset.cmpUrl="";`;
